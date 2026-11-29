@@ -21,12 +21,11 @@ MAX_BODY = 16 * 1024               # groessere Meldungen werden ignoriert
 FLUSH_S = 30                       # hoechstens alle 30 s auf die Platte schreiben
 RATE_PER_MIN = 1500                # Meldungen pro Besucher-Adresse und Minute (darueber wird ignoriert; eine Seite mit vielen Klick-Handlern meldet sehr viele)
 
-CDN = "https://cdnjs.cloudflare.com"                      # Chart.js fuer die Diagramme
 POLICIES = {
-    "a": ("Schutz", "default-src 'self'; script-src 'self' 'unsafe-inline' %s 'report-sample'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    "a": ("Schutz", "default-src 'self'; script-src 'self' 'unsafe-inline' 'report-sample'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                     "font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; "
-                    "base-uri 'self'; form-action 'self'" % CDN),
-    "b": ("Streng", "script-src 'self' %s 'report-sample'" % CDN),
+                    "base-uri 'self'; form-action 'self'"),
+    "b": ("Streng", "script-src 'self' 'report-sample'"),
 }
 
 _lock = threading.Lock()
@@ -34,6 +33,20 @@ _data: dict | None = None
 _last_flush = 0.0
 _dirty = False
 _rate: dict = {}
+
+
+def enforcing() -> bool:
+    """Die Regel "Schutz" wird seit 1.64.0 erzwungen (Messung: 0 Meldungen im Alltag). Notausgang: BLUENEXUS_CSP_ENFORCE=0 stellt sie zurueck auf reinen Meldemodus."""
+    return os.environ.get("BLUENEXUS_CSP_ENFORCE") != "0"
+
+
+def headers() -> list:
+    """[(Kopfzeilenname, Wert)]: "Schutz" erzwingend (Content-Security-Policy), die strenge Messregel immer nur als Meldung (Report-Only)."""
+    out = []
+    for v in header_values():
+        enforced = enforcing() and "?p=a" in v
+        out.append(("Content-Security-Policy" if enforced else "Content-Security-Policy-Report-Only", v))
+    return out
 
 
 def header_values() -> list:

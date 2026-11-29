@@ -4,6 +4,12 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.64.0 – 29.11.2026
+- Neu: **Schutzregel (Content-Security-Policy) eingeschaltet.** Die Regel „Schutz“ aus dem Meldemodus (1.63.3) wird jetzt erzwungen: Seiten laden Skripte, Bilder, Schriften und Verbindungen nur von der App selbst; Plugins, fremde Formularziele und fremde Basisadressen sind gesperrt. Ein eingeschleustes Skript könnte damit weder Daten an fremde Adressen schicken noch fremden Code nachladen. Grundlage: die Messung im Alltag (nach mehreren Tagen **0 Meldungen** der Regel „Schutz“ auf Michaels großer Installation). Inline-Skripte bleiben erlaubt, damit alles wie bisher läuft.
+- Neu: **Diagramm-Skript (Chart.js 4.4.1) liegt jetzt in der App** statt auf einem Fremdserver (`cdnjs.cloudflare.com`). Die Datei stimmt mit der veröffentlichten SHA-512-Prüfsumme überein; Dashboard und Verläufe funktionieren damit auch ohne Internet, und es gibt keine ungeprüfte Fremdquelle mehr.
+- **Notausgang:** `BLUENEXUS_CSP_ENFORCE=0` stellt die Regel zurück auf reines Melden. Die Karte *Einstellungen → System → Schutzregel der Seiten* zeigt Verstöße (im Normalfall 0).
+- Geprüft im Browser über 13 Seiten (Dashboard-Einrichtung, Verläufe, Smart Home, Einstellungen, Automatik, Regeln, Kameras, NFC, Watchdog, Betriebsbericht, Solar-Log und Logbücher): keine Verstöße, Diagramm wird gezeichnet.
+
 ## 1.63.6 – 27.11.2026
 - Behoben: **Smart-Home-Seite war bei vielen Geräten träge und sprang beim Laden.** Drei Ursachen:
   - Die Seite fragte alle 5 Sekunden den Live-Zustand aller Geräte ab, **auch wenn die vorige Abfrage noch lief**. Bei vielen (auch ausgeschalteten oder nicht erreichbaren) Geräten dauert eine Abfrage mehrere Sekunden, die Abfragen stapelten sich auf und belegten Verbindungen und Server-Threads. Jetzt läuft immer nur **eine** Abfrage; bei ausgeblendeter Seite (anderer Tab, Handy gesperrt) ruht sie.

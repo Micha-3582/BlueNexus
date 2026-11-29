@@ -20,26 +20,31 @@ def login(name, pw):
     return c
 
 
-# --- Kopfzeile: nur Meldemodus, nur HTML
+# --- Kopfzeile: "Schutz" erzwungen (seit 1.64.0), die strenge Messregel nur als Meldung und nur mit BLUENEXUS_CSP_PROBE=1; nur HTML
 anon = app.test_client()
 r = anon.get("/login")
 assert r.status_code == 200
-assert "Content-Security-Policy" not in r.headers, "es darf KEINE erzwingende Regel geben"
-rep = r.headers.getlist("Content-Security-Policy-Report-Only")
-assert len(rep) == 1 and "report-uri /api/csp-report?p=a" in rep[0], rep                  # ab 1.63.6 nur die ruhige Regel "Schutz"; die strenge (hunderte Meldungen je Seite) nur mit BLUENEXUS_CSP_PROBE=1
-os.environ["BLUENEXUS_CSP_PROBE"] = "1"
-probe = csp.header_values()
-assert len(probe) == 2 and any("?p=b" in v for v in probe), probe
-del os.environ["BLUENEXUS_CSP_PROBE"]
-assert len(csp.header_values()) == 1
-a = next(v for v in rep if "?p=a" in v)
-for frag in ("default-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "https://cdnjs.cloudflare.com"):
+enf = r.headers.getlist("Content-Security-Policy")
+assert len(enf) == 1 and "report-uri /api/csp-report?p=a" in enf[0], enf
+assert r.headers.getlist("Content-Security-Policy-Report-Only") == []               # strenge Regel standardmaessig aus (1.63.6)
+a = enf[0]
+for frag in ("default-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "script-src 'self' 'unsafe-inline'"):
     assert frag in a, frag
-b = next(v for v in probe if "?p=b" in v)
-assert "script-src 'self'" in b and "'unsafe-inline'" not in b                     # streng: kein Inline-Code
+assert "cdnjs" not in a and "http" not in a.split("report-uri")[0]                   # keine fremde Quelle mehr: Chart.js kommt aus static/
+os.environ["BLUENEXUS_CSP_PROBE"] = "1"
+rep = anon.get("/login").headers.getlist("Content-Security-Policy-Report-Only")
+assert len(rep) == 1 and "?p=b" in rep[0] and "script-src 'self'" in rep[0] and "'unsafe-inline'" not in rep[0], rep
+del os.environ["BLUENEXUS_CSP_PROBE"]
+os.environ["BLUENEXUS_CSP_ENFORCE"] = "0"                                          # Notausgang: nur melden
+r = anon.get("/login")
+assert "Content-Security-Policy" not in r.headers and len(r.headers.getlist("Content-Security-Policy-Report-Only")) == 1
+del os.environ["BLUENEXUS_CSP_ENFORCE"]
+assert os.path.exists(os.path.join(os.path.dirname(os.path.abspath(webapp.__file__)), "static", "chart.umd.min.js"))
+for t in ("index.html", "verlauf.html"):
+    assert "cdnjs" not in open(os.path.join(os.path.dirname(os.path.abspath(webapp.__file__)), "templates", t), encoding="utf-8").read()
 A = login("admin", "adminpass1")
-assert A.get("/api/config").headers.get("Content-Security-Policy-Report-Only") is None   # nicht auf JSON
-assert A.get("/").headers.getlist("Content-Security-Policy-Report-Only")                 # auch angemeldete Seiten
+assert A.get("/api/config").headers.get("Content-Security-Policy") is None               # nicht auf JSON
+assert A.get("/").headers.getlist("Content-Security-Policy")                             # auch angemeldete Seiten
 
 # --- Meldeempfaenger (ohne Anmeldung)
 csp.clear()

@@ -1,4 +1,4 @@
-/* Einstellungen -> System (nur Administratoren): Meldungen der Content-Security-Policy im Meldemodus. Der Browser blockiert nichts, er meldet nur. */
+/* Einstellungen -> System (nur Administratoren): Meldungen der Content-Security-Policy (Regel "Schutz" seit 1.64.0 erzwungen, die strenge Messregel nur auf Wunsch als Meldung). */
 (function () {
   var box = document.getElementById('csp-body');
   if (!box) return;

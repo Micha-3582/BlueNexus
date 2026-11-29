@@ -227,8 +227,8 @@
 
 {% if user_role == 'admin' and not demo_view %}
 <div class="card" id="csp-card" data-tab="system" data-area="user_management">
-  <h2><svg class="h2i" style="color:var(--accent)" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Schutzregel der Seiten (Meldemodus) <span class="qhelp" role="button" tabindex="0" data-help="Der Browser meldet hier, was eine strenge Content-Security-Policy blockieren würde. Es wird nichts blockiert. „Schutz“ ist die Regel, die später erzwungen werden könnte; „Streng“ zeigt, wie viel Inline-Code (Skript-Blöcke und Klick-Handler) noch umzubauen wäre.">?</span></h2>
-  <div class="sub">Meldungen der Browser, nur für Administratoren. Es wird nichts blockiert.</div>
+  <h2><svg class="h2i" style="color:var(--accent)" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Schutzregel der Seiten <span class="qhelp" role="button" tabindex="0" data-help="Die Schutzregel (Content-Security-Policy) ist eingeschaltet: Die Seiten laden Skripte, Bilder und Verbindungen nur von dieser App. Hier meldet der Browser, falls trotzdem etwas blockiert wurde – im Normalfall steht hier 0. Meldet die Karte etwas, sag es dem Entwickler; die Regel lässt sich mit BLUENEXUS_CSP_ENFORCE=0 auf reines Melden zurückstellen.">?</span></h2>
+  <div class="sub">Meldungen der Browser, nur für Administratoren. Die Regel „Schutz“ ist eingeschaltet; im Normalfall steht hier 0.</div>
   <div id="csp-body" style="margin-top:8px">…</div>
   <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button id="csp-refresh" class="ghost" type="button">Aktualisieren</button><button id="csp-clear" class="ghost" type="button">Zurücksetzen</button></div>
 </div>

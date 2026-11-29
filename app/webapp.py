@@ -158,8 +158,8 @@ def _security_headers(resp):
     if request_is_https():
         resp.headers.setdefault("Strict-Transport-Security", "max-age=15552000")      # 180 Tage, nur diese Adresse
     if resp.mimetype == "text/html" and not resp.direct_passthrough:
-        for v in csp.header_values():                                                  # Content-Security-Policy NUR im Meldemodus (blockiert nichts), siehe csp.py
-            resp.headers.add("Content-Security-Policy-Report-Only", v)
+        for name, v in csp.headers():                                                  # Content-Security-Policy: "Schutz" erzwungen, die strenge Messregel nur als Meldung, siehe csp.py
+            resp.headers.add(name, v)
     return resp
 
 users = UserStore(os.path.join(BASE_DIR, "users.json"))
