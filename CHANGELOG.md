@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.65.0 – 03.12.2026
+- Geändert: **Laden aus dem Netz mit einem Wert.** In *Einstellungen → Tarif & Laden → Laden aus dem Netz* gibt es jetzt **„Netzladen bis (%)“**: Bis dahin lädt die App aus dem Netz, auf allen Wegen (Planung, Strategien, Preisschwelle, Ladetermine, Sofort-Override). 98 heißt 98 %. Die frühere **PV-Reserve** (Platz für die Sonne) ist ein optionaler Zusatz hinter dem Haken **„Planung soll früher stoppen“** (Feld **„Planung stoppt bei (%)“**), gedacht für den Sommer. Bisher musste man „PV-Reserve“ und „Ladelimit“ (und beim Winterbetrieb weitere Werte) aufeinander abstimmen. Bestehende Anlagen verhalten sich unverändert: Liegt die frühere PV-Reserve unter dem Ladelimit, ist der Haken beim Öffnen schon gesetzt und die Werte stehen wie vorher; ohne Haken speichert die App beide Werte gleich.
+
 ## 1.64.0 – 29.11.2026
 - Neu: **Schutzregel (Content-Security-Policy) eingeschaltet.** Die Regel „Schutz“ aus dem Meldemodus (1.63.3) wird jetzt erzwungen: Seiten laden Skripte, Bilder, Schriften und Verbindungen nur von der App selbst; Plugins, fremde Formularziele und fremde Basisadressen sind gesperrt. Ein eingeschleustes Skript könnte damit weder Daten an fremde Adressen schicken noch fremden Code nachladen. Grundlage: die Messung im Alltag (nach mehreren Tagen **0 Meldungen** der Regel „Schutz“ auf Michaels großer Installation). Inline-Skripte bleiben erlaubt, damit alles wie bisher läuft.
 - Neu: **Diagramm-Skript (Chart.js 4.4.1) liegt jetzt in der App** statt auf einem Fremdserver (`cdnjs.cloudflare.com`). Die Datei stimmt mit der veröffentlichten SHA-512-Prüfsumme überein; Dashboard und Verläufe funktionieren damit auch ohne Internet, und es gibt keine ungeprüfte Fremdquelle mehr.
