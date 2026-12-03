@@ -378,7 +378,7 @@ SMARTHOME_AREAS = ("settings_geraete", "smarthome_wol", "smarthome_logbuch", "sm
 ANY_READ = {"smarthome_page": SMARTHOME_AREAS, "api_device_families": SMARTHOME_AREAS, "api_automation_unread": ("automation", "rules")}
 FIELD_AREA = {}
 for _f in ("cerbo_host", "cerbo_port", "has_pv_inverter", "has_mppt", "battery_usable_kwh",
-           "daily_usage_kwh", "pv_reserve_kwh", "pv_reserve_soc", "battery_install_date", "battery_expected_cycles",
+           "daily_usage_kwh", "pv_reserve_kwh", "pv_reserve_soc", "battery_install_date", "battery_expected_cycles", "grid_charge_limit_w",
            ):
     FIELD_AREA[_f] = "settings_anlage"
 FIELD_AREA["pv_inverters"] = "settings_anlage"
@@ -3509,6 +3509,11 @@ def api_config():
             denied.append(key)         # dieses Feld darf dieses Konto nicht aendern - stillschweigend uebergehen,
             continue                   # sonst wuerde das gemeinsame "Speichern" ueber alle Reiter hinweg immer scheitern
         cfg[key] = body[key]
+    if "grid_charge_limit_w" in cfg:                         # Netzgrenze beim Laden: Watt, 0 = keine
+        try:
+            cfg["grid_charge_limit_w"] = min(100000.0, max(0.0, float(cfg["grid_charge_limit_w"] or 0)))
+        except (TypeError, ValueError):
+            cfg.pop("grid_charge_limit_w", None)
     if cfg.get("pv_reserve_soc") is not None:               # PV-Reserve als Ladestand: 0 bis 100 %
         try:
             cfg["pv_reserve_soc"] = min(100.0, max(0.0, float(cfg["pv_reserve_soc"])))

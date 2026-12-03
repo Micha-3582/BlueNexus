@@ -290,6 +290,7 @@ Die Einstellungen sind in Reiter gegliedert (Anlage, Tarif & Laden, VRM, Wetter,
 | Erwartete Zyklenzahl | Herstellerangabe (z. B. 6000), für die Lebensdauer-Hochrechnung. |
 | Tagesverbrauch (kWh) | Durchschnitt pro Tag – Basis für die Planung. |
 | Ladestrom (A) / Systemspannung (V) | Daraus errechnet sich die Ladeleistung beim Netzladen. |
+| **Netzgrenze beim Laden (W)** (optional) | Höchste Netzleistung beim Netzladen, Haus und Ladegerät zusammen (Eingangsstrombegrenzung des Wechselrichters, z. B. 20 A × 230 V = 4600). Die Intelligente Planung rechnet damit, dass bei viel Hausverbrauch weniger fürs Laden bleibt. 0 oder leer = keine Grenze. |
 | **Minimaler Akkustand am Cerbo (%)** | Wie „Minimaler SOC“ im VRM; darunter entlädt der Akku nicht. Wird **direkt am Cerbo** gesetzt. |
 | **Sollwert Netz am Cerbo (W)** | ESS-Netz-Sollwert (−1000 … 1000 W in 10er-Schritten). 0 = möglichst kein Bezug/Einspeisung. Wird **direkt am Cerbo** gesetzt. |
 

@@ -49,6 +49,7 @@ class Params:
     battery_usable_kwh: float = BATTERY_USABLE_KWH
     daily_usage_kwh: float = DAILY_USAGE_KWH
     charge_power_w: int = CHARGE_POWER_W
+    grid_charge_limit_w: float = 0.0   # hoechste Netzleistung beim Laden (Eingangsstrombegrenzung des Wechselrichters), 0 = keine; nur Intelligente Planung
     pv_reserve_kwh: float = PV_RESERVE_KWH
     pv_korrektur_faktor: float = PV_KORREKTUR_FAKTOR
     pv_tom_morning_factor: float = PV_TOM_MORNING_FACTOR

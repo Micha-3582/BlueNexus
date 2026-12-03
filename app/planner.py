@@ -42,6 +42,7 @@ class Battery:
     grid_cap: float       # bis hierhin darf aus dem Netz geladen werden (kWh)
     floor: float          # darunter gilt der Akku als leer (kWh)
     charge_kw: float
+    grid_kw: float = 0.0  # hoechste Leistung aus dem Netz beim Laden (Eingangsstrombegrenzung; Haus + Ladegeraet), 0 = keine Grenze
     eff_c: float = EFF_CHARGE
     eff_d: float = EFF_DISCHARGE
 
@@ -50,7 +51,8 @@ def battery_from_params(p, floor_soc: float | None = None) -> Battery:
     cap = float(p.battery_usable_kwh)
     grid_cap = min(cap * float(p.max_charge_soc) / 100.0, cap - float(p.pv_reserve_kwh))
     floor = cap * float(p.night_safety_soc if floor_soc is None else floor_soc) / 100.0
-    return Battery(cap=cap, grid_cap=max(0.0, grid_cap), floor=min(max(0.0, floor), cap), charge_kw=float(p.charge_power_w) / 1000.0)
+    return Battery(cap=cap, grid_cap=max(0.0, grid_cap), floor=min(max(0.0, floor), cap), charge_kw=float(p.charge_power_w) / 1000.0,
+                   grid_kw=max(0.0, float(getattr(p, "grid_charge_limit_w", 0) or 0)) / 1000.0)
 
 
 def _advance(b: Battery, e: float, s: Step, charge: bool) -> tuple[float, float, float, float]:
@@ -58,11 +60,15 @@ def _advance(b: Battery, e: float, s: Step, charge: bool) -> tuple[float, float,
     used = min(s.pv_kwh, s.cons_kwh)
     surplus, deficit = s.pv_kwh - used, s.cons_kwh - used
     e1 = e + min(surplus * b.eff_c, max(0.0, b.cap - e))                 # Solaruebeschuss laedt den Akku bis voll
+    if charge and e1 < b.grid_cap - 1e-9:
+        # Netzladen (ESS-Modus 9): das Haus haengt am Netz, der Akku wird nicht entladen und bekommt die Ladeleistung (bis zur Ladegrenze).
+        # Mit Netzgrenze bleibt fuers Laden nur, was das Haus nicht braucht. Bis 1.65 zog das Modell den Verbrauch trotzdem vom Akku ab und
+        # hielt das Laden dadurch fuer viel langsamer, als es ist (zu viele, auch teurere Lade-Viertelstunden).
+        g = min(b.charge_kw * s.dur_h, (b.grid_cap - e1) / b.eff_c)
+        if b.grid_kw > 0:
+            g = min(g, max(0.0, b.grid_kw * s.dur_h - deficit))
+        return e1 + g * b.eff_c, g, deficit, s.price * (g + deficit)
     g = 0.0
-    if charge and e1 < b.grid_cap:
-        room = b.grid_cap - e1
-        g = min(b.charge_kw * s.dur_h, room / b.eff_c)                    # Netzladen bis zur Ladegrenze
-        e1 += g * b.eff_c
     served = min(deficit, max(0.0, e1 - b.floor) * b.eff_d)               # Verbrauch aus dem Akku (nicht unter die Reserve)
     e2 = e1 - served / b.eff_d
     grid_def = deficit - served
@@ -102,7 +108,7 @@ def optimize(steps: list[Step], e0: float, b: Battery) -> list[bool]:
             e_a, _, _, c_a = _advance(b, e, s, False)
             best, choose = c_a + interp(nxt, e_a), False
             e_b, g_b, _, c_b = _advance(b, e, s, True)
-            if g_b > 1e-9:
+            if g_b > 0.1 * b.charge_kw * s.dur_h:                          # nur "Laden", wenn wirklich geladen wird (nicht bloss den vollen Akku halten)
                 cost_b = c_b + interp(nxt, e_b)
                 if cost_b < best - MIN_GAIN_CT:
                     best, choose = cost_b, True

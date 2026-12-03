@@ -4,6 +4,10 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.66.0 – 03.12.2026
+- Behoben: **Die Intelligente Planung rechnete das Netzladen zu langsam.** In Lade-Viertelstunden zog sie den Hausverbrauch vom Akku ab, obwohl beim Netzladen das Netz das Haus versorgt und der Akku die Ladeleistung bekommt. Bei höherem Verbrauch buchte sie deshalb deutlich mehr Viertelstunden als nötig, auch teurere vor dem günstigen Nachtfenster. Jetzt rechnet sie richtig: Das Haus läuft in diesen Viertelstunden über das Netz (und zählt in den Kosten mit), der Akku wird geladen.
+- Neu: optionales Feld **„Netzgrenze beim Laden (W)“** (*Einstellungen → Anlage*): die Eingangsstrombegrenzung des Wechselrichters in Watt (z. B. 20 A × 230 V = 4600). Läuft im Haus viel, bleibt weniger fürs Laden; die Planung rechnet das ein. 0 oder leer = keine Grenze.
+
 ## 1.65.0 – 03.12.2026
 - Geändert: **Laden aus dem Netz mit einem Wert.** In *Einstellungen → Tarif & Laden → Laden aus dem Netz* gibt es jetzt **„Netzladen bis (%)“**: Bis dahin lädt die App aus dem Netz, auf allen Wegen (Planung, Strategien, Preisschwelle, Ladetermine, Sofort-Override). 98 heißt 98 %. Die frühere **PV-Reserve** (Platz für die Sonne) ist ein optionaler Zusatz hinter dem Haken **„Planung soll früher stoppen“** (Feld **„Planung stoppt bei (%)“**), gedacht für den Sommer. Bisher musste man „PV-Reserve“ und „Ladelimit“ (und beim Winterbetrieb weitere Werte) aufeinander abstimmen. Bestehende Anlagen verhalten sich unverändert: Liegt die frühere PV-Reserve unter dem Ladelimit, ist der Haken beim Öffnen schon gesetzt und die Werte stehen wie vorher; ohne Haken speichert die App beide Werte gleich.
 
