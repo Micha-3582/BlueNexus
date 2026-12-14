@@ -12,7 +12,8 @@
  *
  * Lang druecken (~0,35 s), mit der Maus genuegt auch gleich ziehen. Ein kurzer Klick bedient weiter den Knopf.
  * Die Karte schwebt mit (in Listen nur senkrecht, in Kachelfeldern frei), ein gestrichelter Platz zeigt das Ziel,
- * die anderen ruecken weich zur Seite. Wird die Liste waehrend des Ziehens neu gezeichnet, wird nichts gespeichert.
+ * die anderen ruecken weich zur Seite. Solange eine Karte gehalten wird, wird das Neuzeichnen der Liste (innerHTML, z. B. durch
+ * das regelmaessige Nachladen) zurueckgehalten und erst nach dem Loslassen nachgeholt.
  */
 (function () {
   if (window.sortableList) return;
@@ -37,12 +38,41 @@
     var all = function () { return Array.prototype.filter.call(box.children, isItem); };
     var order = function () { return all().map(idOf); };
     var setActive = opts.setActive || function () {};
-    var press = null, drag = null;
+    var press = null, drag = null, held = null;
+
+    /* Neuzeichnen zurueckhalten: innerHTML der Liste und ihrer Eltern wird nur gemerkt, solange die Karte gehalten wird. */
+    function freeze() {
+      var desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+      held = [];
+      for (var n = box; n && n !== document.body; n = n.parentElement) {
+        (function (node) {
+          var rec = { node: node, html: null };
+          Object.defineProperty(node, 'innerHTML', { configurable: true, get: function () { return desc.get.call(node); }, set: function (v) { rec.html = v; } });
+          held.push(rec);
+        })(n);
+      }
+    }
+    /* ids: neue Reihenfolge nach dem Verschieben (sonst null). Gemerkter Inhalt wird nachgeholt, ohne die neue Reihenfolge zu verlieren. */
+    function thaw(ids) {
+      if (!held) return;
+      var list = held; held = null;
+      list.forEach(function (rec) { delete rec.node.innerHTML; });
+      for (var i = list.length - 1; i >= 0; i--) {              // aeusserstes Element zuerst
+        var rec = list[i];
+        if (rec.html === null || (ids && rec.node !== box)) continue;
+        rec.node.innerHTML = rec.html;
+        if (ids) {
+          var byId = new Map(all().map(function (el) { return [idOf(el), el]; }));
+          ids.forEach(function (id) { if (byId.has(id)) box.appendChild(byId.get(id)); });
+        }
+        return;
+      }
+    }
 
     function cancelPress() {
       if (!press) return;
       clearTimeout(press.timer); press = null;
-      if (!drag) setActive(false);
+      if (!drag) { thaw(null); setActive(false); }
     }
     function unlisten() {
       document.removeEventListener('pointermove', move, true);
@@ -58,16 +88,19 @@
       clearInterval(drag.scroller);
       restore(drag.el, drag.css);
       drag.gap.remove();
+      var before = drag.before, ids = order(), moved = ids.join() !== before;
       drag = null;
       document.documentElement.classList.remove('sorting');
+      thaw(moved ? ids : null);
       setActive(false);
+      return moved ? ids : null;
     }
     function abort() { unlisten(); if (drag) finish(); }
 
     function begin() {
       var el = press.el, x = press.x, y = press.y;
       clearTimeout(press.timer); press = null;
-      if (el.parentElement !== box) { unlisten(); setActive(false); return; }
+      if (el.parentElement !== box) { unlisten(); thaw(null); setActive(false); return; }
       var rect = el.getBoundingClientRect(), gap = document.createElement('div');
       var grid = all().some(function (o) {
         var r = o.getBoundingClientRect();
@@ -159,11 +192,9 @@
       drag.el.style.top = (to.top - drag.zero.y) + 'px';
       setTimeout(function () {
         if (lost()) { finish(); return; }
-        var before = drag.before;
         box.insertBefore(drag.el, drag.gap);
-        finish();
-        var ids = order();
-        if (ids.join() === before) return;
+        var ids = finish();
+        if (!ids) return;
         if (opts.url) {
           fetch(opts.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) })
             .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('Fehler ' + r.status)); }); })
@@ -182,6 +213,7 @@
       e._sortTaken = true;
       cancelPress();
       setActive(true);
+      freeze();
       press = { el: el, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse', timer: setTimeout(begin, HOLD_MS) };
       document.addEventListener('pointermove', move, true);
       document.addEventListener('pointerup', end, true);
