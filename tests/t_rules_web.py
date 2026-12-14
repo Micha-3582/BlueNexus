@@ -149,7 +149,8 @@ assert cl.get("/api/rules").get_json()["settings"]["manual_hold_min"] == 15.0
 webapp.shelly.remove = lambda i: True
 assert cl.delete("/api/shelly/d1").status_code == 409 and len(rules.list_rules()) == 1               # Loeschschutz: eingeschaltete Regel verwendet das Geraet
 for r_ in rules.list_rules(): rules.update_rule(r_["id"], {"enabled": False})
-assert cl.delete("/api/shelly/d1").status_code == 200 and rules.list_rules() == []
+n_ = len(rules.list_rules()); assert cl.delete("/api/shelly/d1").status_code == 200 and len(rules.list_rules()) == n_ and not any(r_["enabled"] for r_ in rules.list_rules())
+rules.replace_all([])
 # Seiten
 for path in ("/automation", "/rules", "/automation-log"):
     assert cl.get(path).status_code == 200, path

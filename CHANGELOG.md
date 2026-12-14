@@ -4,6 +4,13 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.67.0 – 14.12.2026
+- Neu: **Sortieren mit Swap-Effekt** in allen Listen und Kachelfeldern: lang drücken (mit der Maus genügt Ziehen), die Karte schwebt mit, ein gestrichelter Platz zeigt das Ziel, die anderen rücken weich zur Seite. Gegriffen wird überall auf der Karte, auch auf Knöpfen; ein kurzer Klick bedient sie weiter wie gewohnt.
+- Behoben: **Verschieben konnte Einträge verdoppeln.** Lud sich eine Liste neu, während man gerade eine Karte zog, erschien die Karte zweimal; beim Loslassen wurde das gespeichert, und in der Geräteliste konnte dabei ein anderes Gerät überschrieben werden. Jetzt wird in diesem Fall nichts gespeichert.
+- Behoben: **Beim Entfernen eines Geräts wurden Regeln gelöscht oder gekürzt.** Blieb einer ausgeschalteten Regel nach dem Entfernen kein Schritt mehr, verschwand sie ohne Hinweis. Jetzt bleiben Regeln immer vollständig erhalten. In der Regelliste steht dann **„⚠ Gerät fehlt“**; über ✎ wählt man ein anderes Gerät, oder man legt das Gerät wieder an. Das gilt ebenso für Sensoren, Schalter, Schlösser, Kameras und die übrigen Einträge.
+- Behoben: Ausgeschaltete Regeln mit fehlendem Gerät verhindern das Speichern anderer Änderungen an den Regeln nicht mehr.
+- Vorsorge: Jede Gerätekennung steht nur noch einmal in der Geräteliste; auch das Umsortieren kann keine doppelten Einträge erzeugen.
+
 ## 1.66.0 – 03.12.2026
 - Behoben: **Die Intelligente Planung rechnete das Netzladen zu langsam.** In Lade-Viertelstunden zog sie den Hausverbrauch vom Akku ab, obwohl beim Netzladen das Netz das Haus versorgt und der Akku die Ladeleistung bekommt. Bei höherem Verbrauch buchte sie deshalb deutlich mehr Viertelstunden als nötig, auch teurere vor dem günstigen Nachtfenster. Jetzt rechnet sie richtig: Das Haus läuft in diesen Viertelstunden über das Netz (und zählt in den Kosten mit), der Akku wird geladen.
 - Neu: optionales Feld **„Netzgrenze beim Laden (W)“** (*Einstellungen → Anlage*): die Eingangsstrombegrenzung des Wechselrichters in Watt (z. B. 20 A × 230 V = 4600). Läuft im Haus viel, bleibt weniger fürs Laden; die Planung rechnet das ein. 0 oder leer = keine Grenze.

@@ -3962,7 +3962,7 @@ def api_automation_save():
             blind_ids = {b_["id"] for b_ in homematic.load_blinds()}
             wled_ids = {w_["id"] for w_ in shelly.load_devices() if w_.get("kind") == "wled"}
             ac_ids = {w_["id"] for w_ in shelly.load_devices() if w_.get("kind") == "midea" or w_.get("rkind") == "midea"}
-            for x in norm_items:
+            for x in [n for n in norm_items if n.get("enabled", True)]:      # ausgeschaltete Regeln duerfen Fehlendes enthalten
                 for a in x.get("then", []) + x.get("else", []):
                     if a.get("type") == "ac" and a["id"] not in ac_ids:
                         raise rules.RuleError(f"Regel „{x['name']}“: Die Klimaanlage existiert nicht (mehr)")
@@ -4758,7 +4758,7 @@ def _in_use(kind: str, rid: str):
         return None
     many = len(names) > 1
     return jsonify(error=f"Wird in {'den Regeln' if many else 'der Regel'} " + ", ".join(f"„{n}“" for n in names)
-                         + f" verwendet – erst {'diese Regeln' if many else 'diese Regel'} löschen oder ausschalten.", rules=names), 409
+                         + f" verwendet – erst {'diese Regeln' if many else 'diese Regel'} ausschalten.", rules=names), 409
 
 
 @app.route("/api/rule-usage", methods=["GET"])
@@ -5176,7 +5176,7 @@ def api_camera_modify(cid):
             return jsonify(error="nicht gefunden"), 404
         for sid in camera.motion_sensor_ids(cid):
             homematic.remove_sensor(sid)
-        rules.remove_device(cid)                                   # Standbild-Schritte dieser Kamera aus den Regeln nehmen
+        rules.remove_device(cid)                                   # Regeln mit dieser Kamera bleiben erhalten (ausgeschaltet)
         return jsonify(ok=True)
     b = request.get_json(silent=True) or {}
     err = _vis_set("camera", cid, b)
@@ -5384,7 +5384,7 @@ def api_virtual_order():
 
 def _order_ids():
     ids = (request.get_json(silent=True) or {}).get("ids")
-    return ids if isinstance(ids, list) and all(isinstance(i, str) for i in ids) else None
+    return list(dict.fromkeys(ids)) if isinstance(ids, list) and all(isinstance(i, str) for i in ids) else None
 
 
 def _order_route(fn):

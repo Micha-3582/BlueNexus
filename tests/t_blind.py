@@ -135,7 +135,8 @@ assert c.delete("/api/homematic/blinds/hmR-OEQ0009002-1").status_code == 409
 assert c.get("/api/rule-usage?kind=blind&id=hmR-OEQ0009002-1").get_json()["rules"] == ["Abends zu"]
 rules.replace_all([{**x, "enabled": False} for x in rules.list_rules()])
 assert c.delete("/api/homematic/blinds/hmR-OEQ0009002-1").status_code == 200
-assert rules.list_rules() == [], rules.list_rules()
+assert len(rules.list_rules()) == 1 and not rules.list_rules()[0]["enabled"], rules.list_rules()
+rules.replace_all([])
 assert c.patch("/api/homematic/blinds/hmR-000A-3", json={"icon": "nix"}).status_code == 400
 assert c.patch("/api/homematic/blinds/hmR-000A-3", json={"icon": "🚪", "name": "Küche"}).status_code == 200
 x = c.get("/api/homematic/blinds").get_json()[0]; assert x["name"] == "Küche" and x["icon"] == "🚪"

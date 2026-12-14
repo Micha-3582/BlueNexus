@@ -115,7 +115,8 @@ assert webapp.ctrl._rules_ctx(cfg, None, datetime(2026, 10, 4, 12, 0))["sun"]["s
 assert c.delete("/api/cameras/cam-1").status_code == 409                                     # Regel verwendet die Kamera
 rules.replace_all([{**r_, "enabled": False} for r_ in rules.list_rules()])
 assert c.delete("/api/cameras/cam-1").status_code == 200
-assert rules.list_rules() == [], rules.list_rules()                                            # einziger Schritt weg -> Regel weg (wie bei Schloss/WOL)
+assert len(rules.list_rules()) == 1 and not rules.list_rules()[0]["enabled"], rules.list_rules()                  # Regel bleibt erhalten
+rules.replace_all([])
 print("Seite/Kamera loeschen OK")
 
 # --- Oberflaeche rendert

@@ -803,38 +803,29 @@ def delete_rule(rule_id: str) -> bool:
         return False
 
 
+def _refers_to(r: dict, rid: str) -> bool:
+    """Kommt dieses Geraet/dieser Eintrag irgendwo in der Regel vor (Bedingung oder Schritt)?"""
+    if r.get("device_id") == rid:
+        return True
+    if any(rid in (c.get("device_id"), c.get("sensor_id"), c.get("id")) for c in all_conditions(r)):
+        return True
+    return any(rid in (a.get("device_id"), a.get("id"), a.get("camera")) or rid in (a.get("device_ids") or [])
+               for a in (r.get("then") or []) + (r.get("else") or []))
+
+
 def remove_device(dev_id: str):
-    d = load()
-    keep, changed = [], False
-    for r in d["rules"]:
-        if "when" in r and (dev_id in devices_of(r) or any(dev_id in (a.get("device_ids") or []) or (a.get("type") in ("lock", "wol", "photo", "video", "chime", "sound", "blind", "wled", "ac", "smoke") and a.get("id") == dev_id)
-                                                            or (a.get("type") == "pushover" and a.get("camera") == dev_id) for a in r["then"] + r["else"])):
-            def strip(lst):
-                out = []
-                for a in lst:
-                    if a.get("type") == "setpoint":
-                        ids = [i for i in a["device_ids"] if i != dev_id]
-                        if ids:
-                            out.append({**a, "device_ids": ids})
-                    elif a.get("type") in ("lock", "wol", "photo", "video", "chime", "sound", "blind", "wled", "ac", "smoke") and a.get("id") == dev_id:
-                        continue
-                    elif a.get("type") == "pushover" and a.get("camera") == dev_id:
-                        out.append({k: v for k, v in a.items() if k != "camera"})              # Kamera entfernt: die Nachricht geht ohne Bild raus
-                    elif not (a.get("type", "switch") in ("switch", "toggle") and a["device_id"] == dev_id):
-                        out.append(a)
-                return out
-            r = {**r, "then": strip(r["then"]), "else": strip(r["else"])}
-            changed = True
-            if not any(a.get("type") != "wait" for a in r["then"] + r["else"]):
-                continue
-            r["device_id"] = next((a["device_id"] for a in r["then"] + r["else"] if a.get("type", "switch") in ("switch", "toggle")), "")
-        elif "when" not in r and r["device_id"] == dev_id:
-            changed = True
-            continue
-        keep.append(r)
-    if changed:
-        d["rules"] = keep
-        _save(d)
+    """Ein Geraet/Eintrag wurde geloescht: Regeln werden NIE geloescht oder gekuerzt. Noch eingeschaltete Regeln, die es verwenden,
+    werden nur ausgeschaltet; in der Oberflaeche steht dann „fehlt“, bis man ein anderes waehlt oder das Geraet wieder anlegt."""
+    with _rule_lock:
+        d = load()
+        changed = False
+        for r in d["rules"]:
+            if r.get("enabled", True) and _refers_to(r, dev_id):
+                r["enabled"] = False
+                (d.get("marks") or {}).pop(r["id"], None)
+                changed = True
+        if changed:
+            _save(d)
 
 
 # ------------------------------------------------------------------------------------------ Bedingungen

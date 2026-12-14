@@ -88,12 +88,19 @@ def load_devices() -> list[dict]:
         return []
     try:
         with open(DEVICES_PATH, encoding="utf-8") as f:
-            return json.load(f)
+            return _unique(json.load(f))
     except (OSError, ValueError):
         return []
 
 
+def _unique(items: list[dict]) -> list[dict]:
+    """Jede Kennung nur einmal (der erste Eintrag gilt) - doppelte Eintraege wuerden beim Loeschen gemeinsam verschwinden."""
+    seen: set = set()
+    return [d for d in items if not (d.get("id") in seen or seen.add(d.get("id")))]
+
+
 def _save(items: list[dict]):
+    items = _unique(items)
     with _lock, open(DEVICES_PATH, "w", encoding="utf-8") as f:
         json.dump(items, f, indent=2, ensure_ascii=False)
 
@@ -832,7 +839,7 @@ def reorder(ids: list[str]) -> None:
     schon hatten - nicht genannte (z.B. nicht aufs Dashboard freigegebene) behalten ihre Position."""
     items = load_devices()
     by_id = {d["id"]: d for d in items}
-    ids = [i for i in ids if i in by_id]
+    ids = [i for i in dict.fromkeys(ids) if i in by_id]
     slots = sorted(n for n, d in enumerate(items) if d["id"] in set(ids))
     for slot, i in zip(slots, ids):
         items[slot] = by_id[i]

@@ -117,7 +117,8 @@ except rules.RuleError:
     pass
 # Ziel loeschen entfernt den Schritt aus Regeln
 rules.replace_all([a]); assert c.delete(f"/api/wol/{nid}").status_code == 409                       # eingeschaltete Regel verwendet es
-rules.replace_all([{**r_, "enabled": False} for r_ in rules.list_rules()]); assert c.delete(f"/api/wol/{nid}").status_code == 200 and rules.list_rules() == []
+rules.replace_all([{**r_, "enabled": False} for r_ in rules.list_rules()]); assert c.delete(f"/api/wol/{nid}").status_code == 200 and len(rules.list_rules()) == 1 and not rules.list_rules()[0]["enabled"]
+rules.replace_all([])
 fam = c.get("/api/device-families").get_json()["families"]; assert fam["wol"] is True                      # (it ist noch angelegt)
 print("Ablauf-Schritt OK")
 print("WOL OK")

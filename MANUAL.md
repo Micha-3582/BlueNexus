@@ -215,7 +215,7 @@ Das Dashboard zeigt den Zustand der Anlage und erlaubt Eingriffe. Die Live-Kache
 **Kacheln bedienen**
 
 - **Schalten:** Auf die Gerätekachel tippen. Ist ein **PIN** gesetzt, erscheint zuerst ein Ziffernblock (siehe [PIN-Schutz](#8-pin-schutz)).
-- **Reihenfolge ändern:** Kachel **lang drücken** und verschieben (Geräte, Sensoren, Schalter & Aktionen).
+- **Reihenfolge ändern:** Kachel **lang drücken** (mit der Maus genügt Ziehen) und verschieben (Geräte, Sensoren, Schalter & Aktionen). Die Karte schwebt mit, ein gestrichelter Platz zeigt, wo sie landet. So sortierst du alle Listen der App.
 - **Eigene Schalter/Knöpfe:** Tippen schaltet bzw. drückt. Läuft ein Ablauf mit Timer, zeigt die Kachel die **Restzeit**; nochmal tippen bricht ab (bei Schaltern).
 - **Favoriten (Stern):** Unter *Smart Home* hat jeder Eintrag (Geräte, Sensoren, eigene Schalter, Wake-on-LAN) direkt neben dem Ein-/Aus-Knopf einen **Stern ☆**. Antippen macht ihn zum Favoriten (★) – er erscheint dann zusätzlich in der Kachel **Favoriten** ganz oben auf dem Dashboard und lässt sich dort genauso schalten (mit PIN, wenn gesetzt). Zum Entfernen den Stern in der Smart-Home-Liste nochmal antippen. Die **Reihenfolge** in der Favoriten-Kachel ändert man wie überall: lang drücken und ziehen. Jeder hat seine eigene Favoritenliste. Wer die Kachel nicht braucht, schaltet sie unter *Einstellungen → Dashboard → Meine Ansicht* ab.
 - **Sensoren** sind nur Anzeige. Rot/Grün hängt davon ab, wie der Sensor eingestellt ist (siehe [Sensoren](#7-sensoren-thermostate-und-türschlösser)).
@@ -684,6 +684,8 @@ Fehlt ein Messwert (Sensor/Gerät nicht erreichbar), **passiert nichts** – die
 | **Rechner aufwecken (Wake-on-LAN)** | Sendet das Magic Packet. | ja |
 
 **Löschschutz:** Geräte, Sensoren, Thermostate, Türschlösser, Soundmodule, Wake-on-LAN-Ziele, eigene Schalter/Knöpfe und Kameras lassen sich **nicht entfernen, solange eine eingeschaltete Regel sie verwendet** (als Bedingung oder Aktion). Ein Hinweis nennt die betroffenen Regeln; erst die Regel **ausschalten oder löschen**, dann geht das Entfernen. Ausgeschaltete Regeln blockieren nicht – beim Entfernen verlieren sie aber die betroffenen Schritte.
+
+**Regeln bleiben erhalten:** Beim Entfernen eines Eintrags wird nie eine Regel gelöscht oder gekürzt. Verwendet eine ausgeschaltete Regel ihn noch, steht in der Regelliste „⚠ Gerät fehlt“. Über ✎ wählst du etwas anderes aus, oder du legst den Eintrag wieder an.
 
 ### 10.4 Optionen bei Abläufen
 
@@ -1282,7 +1284,7 @@ Bei Homematic muss die CCU-Verbindung stehen. Sensor „Eingang“ (z. B. HM-MOD
 Die Live-Ansicht verbindet bei Fehlern **automatisch immer wieder neu**, bis das Bild kommt („Verbinde … Versuch n“), und das letzte Standbild bleibt dahinter sichtbar. Bleibt es lange dabei, antwortet die Kamera nicht (zu viele gleichzeitige Verbindungen? Zugangsdaten/Port prüfen). Mit ■ beendest du den Versuch.
 
 **Ich kann ein Gerät/einen Knopf/eine Kamera nicht entfernen.**
-Eine **eingeschaltete Regel** verwendet es (der Hinweis nennt die Regeln). Die Regel ausschalten oder löschen, dann geht das Entfernen.
+Eine **eingeschaltete Regel** verwendet es (der Hinweis nennt die Regeln). Die Regel ausschalten, dann geht das Entfernen. Die Regel selbst bleibt erhalten.
 
 **Rechner wacht nicht auf.**
 Wake-on-LAN im BIOS und Netzwerktreiber aktiviert? Schnellstart in Windows aus? Richtige MAC-Adresse? Server im selben Netz (sonst Broadcast-Adresse angeben)? Der Rechner muss per Kabel angeschlossen sein; WLAN weckt meist nicht.

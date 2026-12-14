@@ -761,9 +761,11 @@ function ruleRow(r) {
   const id = escH(r.id), conds = r.when.conds.map(condSummary).join(r.when.mode === 'any' ? ' ODER ' : ' UND ');
   const sum = (r.mode === 'flow' ? '⚙ Ablauf · ' : '') + `WENN ${conds} → DANN ${(r.then || []).map(actSummary).join(', ')}` + ((r.else || []).length ? ` · SONST ${r.else.map(actSummary).join(', ')}` : '');
   const st = statusHtml(r);
+  const gone = /\((Gerät|Sensor|Schalter|Regel|Rauchmelder|Soundmodul|Klimaanlage|WLED-Gerät|Rollladen|Kamera|Türklingel|Rechner|Schloss) fehlt\)|nicht mehr vorhanden\)/.test(sum)
+    ? ' <span style="margin-left:6px;color:#e5544a;font-weight:600" title="Mit ✎ öffnen und neu auswählen – oder das Gerät wieder anlegen">⚠ Gerät fehlt</span>' : '';
   return `<div data-sort-id="${id}" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
     <label class="switch" style="margin:0" title="Regel an/aus"><input type="checkbox" ${r.enabled !== false ? 'checked' : ''} onchange="listToggle('${id}', this.checked)"><span class="slider"></span></label>
-    <div style="flex:1;min-width:200px;cursor:grab" title="Lange drücken und ziehen = Reihenfolge ändern · Bearbeiten mit ✎"><b>${escH(r.name || '(ohne Namen)')}</b>${st ? ' <span style="margin-left:6px">' + st + '</span>' : ''}${markHtml(r)}
+    <div style="flex:1;min-width:200px;cursor:grab" title="Lange drücken und ziehen = Reihenfolge ändern · Bearbeiten mit ✎"><b>${escH(r.name || '(ohne Namen)')}</b>${st ? ' <span style="margin-left:6px">' + st + '</span>' : ''}${gone}${markHtml(r)}
       <div class="muted" style="margin-top:2px">${escH(sum)}</div></div>
     <button class="ghost" onclick="ruleMove('${id}')" title="In eine Gruppe verschieben">📁</button>
     <button class="ghost" onclick="editOpen('${id}')" title="Regel bearbeiten">✎</button>

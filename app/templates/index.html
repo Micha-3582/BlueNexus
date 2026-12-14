@@ -1041,86 +1041,10 @@ function renderSystem(sys, hasInv, hasMppt, pvSources, batteryUsableKwh) {
   g.innerHTML = tiles.map(t => t.html).join('');
 }
 
-/* Kacheln per langem Klick/Tippen verschiebbar machen (Pointer Events decken
-   Maus, Touch und Stift einheitlich ab). Ablauf: pointerdown startet einen
-   500-ms-Timer; bewegt sich der Zeiger vorher zu weit, wird abgebrochen
-   (normales Scrollen/Tippen). Feuert der Timer, startet der Verschiebe-Modus:
-   Kachel folgt dem Zeiger optisch nicht direkt, stattdessen wird sie beim
-   Ueberfahren einer anderen Kachel sofort an deren Stelle einsortiert - der
-   Rest rutscht auf (Standard-Drag-Reorder-Verhalten, keine Bibliothek noetig). */
+/* Kacheln lang druecken und verschieben (Swap-Effekt, static/sortable.js). */
 function initTileDragging() {
-  const g = $('sysgrid');
-  if (!g) return;
-  const LONG_PRESS_MS = 500, MOVE_TOLERANCE = 10;
-  let pending = null;   // {el, x, y, timer}
-  let dragEl = null;
-
-  function cancelPending() {
-    if (pending) {
-      clearTimeout(pending.timer);
-      pending = null;
-      if (!dragEl) tileDragActive = false;   // Geste beendet, ohne dass ein Drag scharf wurde
-    }
-  }
-
-  function armDrag(el) {
-    dragEl = el;
-    g.classList.add('reordering');
-    el.classList.add('dragging');
-    if (navigator.vibrate) navigator.vibrate(15);   // kurzes haptisches Feedback, falls verfuegbar
-  }
-
-  function moveOver(clientX, clientY) {
-    if (!dragEl) return;
-    const els = [...g.querySelectorAll('.systile')];
-    const target = els.find(el => {
-      if (el === dragEl) return false;
-      const r = el.getBoundingClientRect();
-      return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
-    });
-    if (!target) return;
-    const dragIdx = els.indexOf(dragEl), targetIdx = els.indexOf(target);
-    if (dragIdx < targetIdx) g.insertBefore(dragEl, target.nextSibling);
-    else g.insertBefore(dragEl, target);
-  }
-
-  function endDrag() {
-    if (!dragEl) return;
-    dragEl.classList.remove('dragging');
-    g.classList.remove('reordering');
-    const order = [...g.querySelectorAll('.systile')].map(el => el.dataset.tileId);
-    saveTileOrder(order);
-    dragEl = null;
-    tileDragActive = false;
-  }
-
-  g.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('.systile');
-    if (!el) return;
-    cancelPending();
-    // Ab hier schon blockieren, nicht erst wenn der Long-Press-Timer feuert:
-    // sonst koennte ein Live-Update genau waehrend der Wartezeit das Grid neu
-    // aufbauen und die spaeter gegriffene Kachel-Referenz wird zum Geist-Duplikat.
-    tileDragActive = true;
-    pending = {
-      el, x: e.clientX, y: e.clientY,
-      timer: setTimeout(() => { pending = null; armDrag(el); }, LONG_PRESS_MS),
-    };
-  });
-  g.addEventListener('pointermove', (e) => {
-    if (pending) {
-      if (Math.abs(e.clientX - pending.x) > MOVE_TOLERANCE || Math.abs(e.clientY - pending.y) > MOVE_TOLERANCE) {
-        cancelPending();
-      }
-      return;
-    }
-    if (dragEl) { e.preventDefault(); moveOver(e.clientX, e.clientY); }
-  }, { passive: false });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev =>
-    g.addEventListener(ev, () => { cancelPending(); endDrag(); }));
-  // Waehrend des laengeren Drucks nicht gleichzeitig die Seite scrollen lassen.
-  g.addEventListener('contextmenu', (e) => { if (pending || dragEl) e.preventDefault(); });
-  g.addEventListener('touchmove', e => { if (dragEl && e.cancelable) e.preventDefault(); }, { passive: false });   // Verschieben aktiv: Seite nicht mitscrollen
+  sortableList('sysgrid', { item: '.systile', idOf: el => el.dataset.tileId, onDone: saveTileOrder,
+    setActive: v => { tileDragActive = v; } });
 }
 
 /* Tages-Bilanz-Kacheln (Netz/Solar) – an den im Energieverlauf gewählten Tag
@@ -1185,45 +1109,8 @@ function renderEnergyTiles(history, day) {
 }
 /* Tages-Kacheln wie die Live-Werte per langem Druck verschiebbar (Reihenfolge merkt sich der Browser). */
 function initEnergyTileDragging() {
-  const g = $('energy-tiles');
-  const LONG_PRESS_MS = 500, MOVE_TOLERANCE = 10;
-  let pending = null, dragEl = null;
-  const cancelPending = () => { if (pending) { clearTimeout(pending.timer); pending = null; if (!dragEl) energyTileDrag = false; } };
-  const endDrag = () => {
-    if (!dragEl) return;
-    dragEl.classList.remove('dragging'); g.classList.remove('reordering');
-    const shown = [...g.querySelectorAll('.systile')].map(el => el.dataset.tileId);
-    try { localStorage.setItem('energyTileOrder', JSON.stringify(mergeEnergyTileOrder(shown))); } catch (e) { /* nur Komfort */ }
-    dragEl = null; energyTileDrag = false;
-  };
-  g.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.systile'); if (!el) return;
-    cancelPending(); energyTileDrag = true;
-    pending = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-      pending = null; dragEl = el; g.classList.add('reordering'); el.classList.add('dragging');
-      if (navigator.vibrate) navigator.vibrate(15);
-    }, LONG_PRESS_MS) };
-  });
-  g.addEventListener('pointermove', e => {
-    if (pending) {
-      if (Math.abs(e.clientX - pending.x) > MOVE_TOLERANCE || Math.abs(e.clientY - pending.y) > MOVE_TOLERANCE) cancelPending();
-      return;
-    }
-    if (!dragEl) return;
-    e.preventDefault();
-    const els = [...g.querySelectorAll('.systile')];
-    const target = els.find(el => {
-      if (el === dragEl) return false;
-      const r = el.getBoundingClientRect();
-      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    });
-    if (!target) return;
-    if (els.indexOf(dragEl) < els.indexOf(target)) g.insertBefore(dragEl, target.nextSibling);
-    else g.insertBefore(dragEl, target);
-  }, { passive: false });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => g.addEventListener(ev, () => { cancelPending(); endDrag(); }));
-  g.addEventListener('contextmenu', e => { if (pending || dragEl) e.preventDefault(); });
-  g.addEventListener('touchmove', e => { if (dragEl && e.cancelable) e.preventDefault(); }, { passive: false });   // Verschieben aktiv: Seite nicht mitscrollen
+  sortableList('energy-tiles', { item: '.systile', idOf: el => el.dataset.tileId, setActive: v => { energyTileDrag = v; },
+    onDone: shown => { try { localStorage.setItem('energyTileOrder', JSON.stringify(mergeEnergyTileOrder(shown))); } catch (e) { /* nur Komfort */ } } });
 }
 initEnergyTileDragging();
 
@@ -1804,52 +1691,9 @@ async function shellySwitch(id, on, el) {
 }
 /* Umsortieren wie bei den Live-Werten: lang druecken, dann ueber andere Kachel ziehen. */
 function initShellyDragging() { makeSortable('shelly-grid', '/api/shelly/order', v => { shellyDragActive = v; }); }
-/* Umsortieren per langem Druecken und Ziehen - fuer Geraete-, Sensoren- und Schalter-Kacheln */
+/* Umsortieren (Swap-Effekt) - fuer Geraete-, Sensoren- und Schalter-Kacheln */
 function makeSortable(gridId, saveUrl, setActive) {
-  const g = $(gridId);
-  const LONG_PRESS_MS = 500, MOVE_TOLERANCE = 10;
-  let pending = null, dragEl = null;
-  const cancelPending = () => {
-    if (pending) { clearTimeout(pending.timer); pending = null; if (!dragEl) setActive(false); }
-  };
-  const endDrag = () => {
-    if (!dragEl) return;
-    dragEl.classList.remove('dragging'); g.classList.remove('reordering');
-    const ids = [...g.querySelectorAll('.systile')].map(el => el.dataset.tileId);
-    dragEl = null; setActive(false);
-    fetch(saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids }) });
-  };
-  g.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.systile');
-    if (!el || e.target.closest('.switch, button')) return;      // Schalter und Knoepfe bleiben normal bedienbar
-    cancelPending();
-    setActive(true);
-    pending = { el, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-      pending = null; dragEl = el; g.classList.add('reordering'); el.classList.add('dragging');
-      if (navigator.vibrate) navigator.vibrate(15);
-    }, LONG_PRESS_MS) };
-  });
-  g.addEventListener('pointermove', e => {
-    if (pending) {
-      if (Math.abs(e.clientX - pending.x) > MOVE_TOLERANCE || Math.abs(e.clientY - pending.y) > MOVE_TOLERANCE) cancelPending();
-      return;
-    }
-    if (!dragEl) return;
-    e.preventDefault();
-    const els = [...g.querySelectorAll('.systile')];
-    const target = els.find(el => {
-      if (el === dragEl) return false;
-      const r = el.getBoundingClientRect();
-      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    });
-    if (!target) return;
-    if (els.indexOf(dragEl) < els.indexOf(target)) g.insertBefore(dragEl, target.nextSibling);
-    else g.insertBefore(dragEl, target);
-  }, { passive: false });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => g.addEventListener(ev, () => { cancelPending(); endDrag(); }));
-  g.addEventListener('contextmenu', e => { if (pending || dragEl) e.preventDefault(); });
-  g.addEventListener('touchmove', e => { if (dragEl && e.cancelable) e.preventDefault(); }, { passive: false });   // Verschieben aktiv: Seite nicht mitscrollen
+  sortableList(gridId, { item: '.systile', idOf: el => el.dataset.tileId, url: saveUrl, setActive });
 }
 initShellyDragging();
 makeSortable('sensors-grid', '/api/sensors/order', v => { sensorsDragActive = v; });

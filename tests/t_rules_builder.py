@@ -1,5 +1,5 @@
 """Baukasten WENN/DANN/SONST: compile + Engine."""
-import sys, os
+import sys, os, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ps_common
 webapp, store, cfg, tmp = ps_common.setup(sys.argv[1])
@@ -94,8 +94,23 @@ print("Migration OK")
 # Speichern + Geraet entfernen
 rules.replace_all([{"when": {"mode": "all", "conds": [cond]}, "then": [A], "else": [Boff]}])
 assert rules.devices_of(rules.list_rules()[0]) == ["A", "B"]
+before = rules.list_rules()[0]
+assert before["enabled"] is True
 rules.remove_device("A")
-assert rules.devices_of(rules.list_rules()[0]) == ["B"]
+after = rules.list_rules()[0]
+assert after["enabled"] is False and after["then"] == before["then"] and after["else"] == before["else"]
+assert rules.devices_of(after) == ["A", "B"]
 rules.remove_device("B")
-assert rules.list_rules() == []
+assert len(rules.list_rules()) == 1
+rules.replace_all([{"when": {"mode": "all", "conds": [cond]}, "then": [A], "else": []}])
+rules.remove_device("A")                                  # einziger Schritt: Regel bleibt trotzdem
+assert len(rules.list_rules()) == 1 and rules.list_rules()[0]["then"] == [A]
+
+# doppelte Kennungen verschwinden, Sortieren mit doppelten IDs zerstoert nichts
+import shelly
+shelly.DEVICES_PATH = os.path.join(tempfile.mkdtemp(), "d.json")
+shelly._save([{"id": "A"}, {"id": "A"}, {"id": "B"}, {"id": "C"}])
+assert [d["id"] for d in shelly.load_devices()] == ["A", "B", "C"]
+shelly.reorder(["B", "B", "A"])
+assert [d["id"] for d in shelly.load_devices()] == ["B", "A", "C"]
 print("RULES BUILDER OK")

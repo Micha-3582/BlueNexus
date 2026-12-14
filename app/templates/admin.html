@@ -3319,7 +3319,7 @@ async function spRenameSave(id) {
 }
 async function spRemove(id) {
   if (await inUseBlock('setpoint', id)) return;
-  if (!await uiDialog({ title: 'Thermostat entfernen?', message: 'Nur aus dieser Liste – am Gerät ändert sich nichts. Es wird auch aus Regeln entfernt.', okText: 'Entfernen' })) return;
+  if (!await uiDialog({ title: 'Thermostat entfernen?', message: 'Nur aus dieser Liste – am Gerät ändert sich nichts. Regeln bleiben erhalten.', okText: 'Entfernen' })) return;
   try { await shellyApi('/api/homematic/setpoints/' + encodeURIComponent(id), 'DELETE'); savedToast('Entfernt ✓'); loadSetpointsAdmin(); } catch (e) { shellyMsg(e.message, true); }
 }
 loadSetpointsAdmin(true).then(() => loadSetpointsAdmin());
@@ -3368,7 +3368,7 @@ async function lockRename(id, btn) {
 }
 async function lockRemove(id) {
   if (await inUseBlock('lock', id)) return;
-  if (!await uiDialog({ title: 'Türschloss entfernen?', message: 'Nur aus dieser Liste – am Schloss ändert sich nichts. Es wird auch aus Regeln entfernt.', okText: 'Entfernen' })) return;
+  if (!await uiDialog({ title: 'Türschloss entfernen?', message: 'Nur aus dieser Liste – am Schloss ändert sich nichts. Regeln bleiben erhalten.', okText: 'Entfernen' })) return;
   try { await shellyApi('/api/homematic/locks/' + encodeURIComponent(id), 'DELETE'); savedToast('Entfernt ✓'); loadLocksAdmin(); } catch (e) { shellyMsg(e.message, true); }
 }
 loadLocksAdmin(true).then(() => loadLocksAdmin()); setInterval(() => loadLocksAdmin(), 20000);
@@ -3425,7 +3425,7 @@ async function soundRenameSave(id) {
 }
 async function soundRemove(id) {
   if (await inUseBlock('sound', id)) return;
-  if (!await uiDialog({ title: 'Soundmodul entfernen?', message: 'Nur aus dieser Liste – am Modul ändert sich nichts. Der Schritt wird auch aus Regeln entfernt.', okText: 'Entfernen' })) return;
+  if (!await uiDialog({ title: 'Soundmodul entfernen?', message: 'Nur aus dieser Liste – am Modul ändert sich nichts. Regeln bleiben erhalten.', okText: 'Entfernen' })) return;
   try { await shellyApi('/api/homematic/sounds/' + encodeURIComponent(id), 'DELETE'); savedToast('Entfernt ✓'); SND_SIG = ''; loadSoundsAdmin(); } catch (e) { shellyMsg(e.message, true); }
 }
 loadSoundsAdmin(); setInterval(loadSoundsAdmin, 30000);
@@ -3488,7 +3488,7 @@ async function blindRenameSave(id) {
 }
 async function blindRemove(id) {
   if (await inUseBlock('blind', id)) return;
-  if (!await uiDialog({ title: 'Rollladen entfernen?', message: 'Nur aus dieser Liste – am Aktor ändert sich nichts. Der Schritt wird auch aus Regeln entfernt.', okText: 'Entfernen' })) return;
+  if (!await uiDialog({ title: 'Rollladen entfernen?', message: 'Nur aus dieser Liste – am Aktor ändert sich nichts. Regeln bleiben erhalten.', okText: 'Entfernen' })) return;
   try { await shellyApi('/api/homematic/blinds/' + encodeURIComponent(id), 'DELETE'); savedToast('Entfernt ✓'); BL_SIG = ''; loadBlindsAdmin(); } catch (e) { shellyMsg(e.message, true); }
 }
 loadBlindsAdmin(); setInterval(loadBlindsAdmin, 15000);

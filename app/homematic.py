@@ -498,7 +498,7 @@ def reorder_sensors(ids: list[str]) -> None:
     """Neue Reihenfolge fuer die genannten Sensoren (sie belegen nur die Plaetze, die sie schon hatten)."""
     items = load_sensors()
     by_id = {s["id"]: s for s in items}
-    ids = [i for i in ids if i in by_id]
+    ids = [i for i in dict.fromkeys(ids) if i in by_id]
     slots = sorted(n for n, s in enumerate(items) if s["id"] in set(ids))
     for slot, i in zip(slots, ids):
         items[slot] = by_id[i]
@@ -508,7 +508,7 @@ def reorder_sensors(ids: list[str]) -> None:
 def _reorder_items(items: list[dict], ids: list[str]) -> list[dict]:
     """Neue Reihenfolge fuer die genannten Eintraege (sie belegen nur die Plaetze, die sie schon hatten)."""
     by_id = {x["id"]: x for x in items}
-    ids = [i for i in ids if i in by_id]
+    ids = [i for i in dict.fromkeys(ids) if i in by_id]
     slots = sorted(n for n, x in enumerate(items) if x["id"] in set(ids))
     for slot, i in zip(slots, ids):
         items[slot] = by_id[i]

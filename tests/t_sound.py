@@ -84,7 +84,8 @@ assert c.patch("/api/homematic/sounds/hmA-OEQ0009001-1", json={"name": "Gong"}).
 assert c.delete("/api/homematic/sounds/hmA-OEQ0009001-1").status_code == 409                  # Regel "Klingel" ist eingeschaltet
 rules.replace_all([{**r_, "enabled": False} for r_ in rules.list_rules()])
 assert c.delete("/api/homematic/sounds/hmA-OEQ0009001-1").status_code == 200 and c.get("/api/homematic/sounds").get_json() == []
-assert rules.list_rules() == [], rules.list_rules()
+assert len(rules.list_rules()) == 1 and not rules.list_rules()[0]["enabled"], rules.list_rules()
+rules.replace_all([])
 r = c.post("/api/homematic/sounds/add", json={"ids": ["hmA-OEQ0009001-1"], "edits": {"hmA-OEQ0009001-1": {"name": "Gong 2", "icon": "📢"}}}); assert r.status_code == 200
 x = c.get("/api/homematic/sounds").get_json()[0]; assert x["name"] == "Gong 2" and x["icon"] == "📢", x
 assert c.delete("/api/homematic/sounds/hmA-OEQ0009001-1").status_code == 200

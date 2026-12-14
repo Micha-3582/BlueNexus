@@ -1,26 +1,31 @@
-/* Gemeinsame Sortierung fuer ALLE Listen der App (Standard): lang druecken, dann an die neue Stelle ziehen.
+/* Gemeinsame Sortierung fuer ALLE Listen und Kacheln der App (Swap-Effekt): ganze Karte greifen und an die neue Stelle ziehen.
  *
- *   sortableList(container, { item, idOf, url, onDone, canStart, setActive })
+ *   sortableList(container, { item, idOf, url, onDone, canStart, setActive, skip })
  *     container   Element oder ID der Liste (wird nur einmal angebunden; neu gezeichneter Inhalt funktioniert weiter)
  *     item        CSS-Selektor der direkten Kinder, die sortiert werden (Standard: alle Kinder mit data-sort-id)
  *     idOf        el -> ID (Standard: el.dataset.sortId)
  *     url         optional: POST {ids: [...]} an diese Adresse, sobald losgelassen wird
- *     onDone      optional: onDone(ids) nach dem Loslassen (z. B. Entwurf aendern statt sofort speichern)
+ *     onDone      optional: onDone(ids) nach dem Loslassen
  *     canStart    optional: () => false sperrt das Sortieren zeitweise
  *     setActive   optional: setActive(true/false), z. B. um das automatische Neuzeichnen waehrend des Ziehens anzuhalten
+ *     skip        optional: weitere Selektoren, auf denen nicht gegriffen wird
  *
- * Bedienelemente (Knoepfe, Felder, Links, Auswahllisten, Regler) bleiben normal bedienbar; gestartet wird auf freier Zeilenflaeche.
- * Auf dem Handy scrollt die Seite normal, solange nicht lange gedrueckt wurde. Am Rand scrollt die Seite beim Ziehen mit.
+ * Lang druecken (~0,35 s), mit der Maus genuegt auch gleich ziehen. Ein kurzer Klick bedient weiter den Knopf.
+ * Die Karte schwebt mit (in Listen nur senkrecht, in Kachelfeldern frei), ein gestrichelter Platz zeigt das Ziel,
+ * die anderen ruecken weich zur Seite. Wird die Liste waehrend des Ziehens neu gezeichnet, wird nichts gespeichert.
  */
 (function () {
   if (window.sortableList) return;
-  var LONG_MS = 500, TOLERANCE = 10, EDGE = 70, SCROLL_STEP = 14;
+  var HOLD_MS = 350, TOLERANCE = 6, EDGE = 80, STEP = 12;
   var style = document.createElement('style');
-  style.textContent = '.sort-active{-webkit-user-select:none;user-select:none;cursor:grabbing}' +
-    '.sort-dragging{transform:scale(1.01);box-shadow:0 10px 28px rgba(0,0,0,.5);opacity:.92;position:relative;z-index:5;outline:2px solid var(--accent,#005fbe);outline-offset:1px}';
+  style.textContent = 'html.sorting,html.sorting *{cursor:grabbing!important;overflow-anchor:none!important;-webkit-user-select:none!important;user-select:none!important}' +
+    '.sort-float{position:fixed!important;z-index:1500!important;margin:0!important;box-sizing:border-box!important;pointer-events:none;transition:none!important;' +
+    'transform:scale(1.025)!important;box-shadow:0 18px 40px rgba(0,0,0,.6)!important;border-color:var(--accent-t,#4b9be6)!important;background:var(--card2,#252a30)!important;opacity:.97!important}' +
+    '.sort-float.sort-drop{transition:left .14s ease-out,top .14s ease-out,transform .14s!important;transform:none!important}' +
+    '.sort-gap{border:2px dashed var(--accent-t,#4b9be6);border-radius:12px;background:rgba(75,155,230,.12);box-sizing:border-box}';
   document.head.appendChild(style);
 
-  var INTERACTIVE = 'input,select,textarea,button,a,label,summary,[contenteditable],.no-sort,.edit-panel,.tgl,.switch';
+  var NOGRAB = 'input,select,textarea,[contenteditable],.no-sort,.edit-panel';
 
   window.sortableList = function (container, opts) {
     var box = typeof container === 'string' ? document.getElementById(container) : container;
@@ -28,74 +33,162 @@
     box.dataset.sortableBound = '1';
     opts = opts || {};
     var idOf = opts.idOf || function (el) { return el.dataset.sortId; };
-    var isItem = function (el) { return el.parentElement === box && (opts.item ? el.matches(opts.item) : el.dataset.sortId !== undefined); };
-    var items = function () { return Array.prototype.filter.call(box.children, isItem); };
+    var isItem = function (el) { return opts.item ? el.matches(opts.item) : el.dataset.sortId !== undefined; };
+    var all = function () { return Array.prototype.filter.call(box.children, isItem); };
+    var order = function () { return all().map(idOf); };
     var setActive = opts.setActive || function () {};
-    var pending = null, dragEl = null, last = { x: 0, y: 0 }, scroller = null;
+    var press = null, drag = null;
 
-    function cancelPending() {
-      if (pending) { clearTimeout(pending.timer); pending = null; if (!dragEl) setActive(false); }
+    function cancelPress() {
+      if (!press) return;
+      clearTimeout(press.timer); press = null;
+      if (!drag) setActive(false);
     }
-    function stopScroller() { if (scroller) { clearInterval(scroller); scroller = null; } }
-    function endDrag() {
-      cancelPending();
-      if (!dragEl) return;
-      dragEl.classList.remove('sort-dragging'); box.classList.remove('sort-active');
-      var ids = items().map(idOf);
-      dragEl = null; stopScroller(); setActive(false);
-      document.removeEventListener('pointermove', onMove, true);
-      document.removeEventListener('pointerup', endDrag, true);
-      document.removeEventListener('pointercancel', endDrag, true);
-      document.removeEventListener('touchmove', blockTouch, true);
-      if (opts.url) {
-        fetch(opts.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) })
-          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('Fehler ' + r.status)); }); })
-          .then(function () { if (window.savedToast) window.savedToast('Reihenfolge gespeichert ✓'); })
-          .catch(function (e) { if (window.shellyMsg) window.shellyMsg(e.message, true); });
-      }
-      if (opts.onDone) opts.onDone(ids);
+    function unlisten() {
+      document.removeEventListener('pointermove', move, true);
+      document.removeEventListener('pointerup', end, true);
+      document.removeEventListener('pointercancel', end, true);
+      document.removeEventListener('touchmove', holdPage, true);
     }
-    function blockTouch(e) { if (dragEl && e.cancelable) e.preventDefault(); }
-    function onMove(e) {
-      last.x = e.clientX; last.y = e.clientY;
-      if (!dragEl) return;
-      e.preventDefault();
-      var els = items();
-      var target = els.find(function (el) {
-        if (el === dragEl) return false;
-        var r = el.getBoundingClientRect();
-        return e.clientY >= r.top && e.clientY <= r.bottom && e.clientX >= r.left - 40 && e.clientX <= r.right + 40;
+    function holdPage(ev) { if (drag && ev.cancelable) ev.preventDefault(); }
+    function lost() { return drag.gap.parentElement !== box || drag.el.parentElement !== box; }   // Liste neu gezeichnet
+
+    function restore(el, css) { el.classList.remove('sort-float', 'sort-drop'); if (css === null) el.removeAttribute('style'); else el.setAttribute('style', css); }
+    function finish() {
+      clearInterval(drag.scroller);
+      restore(drag.el, drag.css);
+      drag.gap.remove();
+      drag = null;
+      document.documentElement.classList.remove('sorting');
+      setActive(false);
+    }
+    function abort() { unlisten(); if (drag) finish(); }
+
+    function begin() {
+      var el = press.el, x = press.x, y = press.y;
+      clearTimeout(press.timer); press = null;
+      if (el.parentElement !== box) { unlisten(); setActive(false); return; }
+      var rect = el.getBoundingClientRect(), gap = document.createElement('div');
+      var grid = all().some(function (o) {
+        var r = o.getBoundingClientRect();
+        return o !== el && Math.abs(r.top - rect.top) < 4 && Math.abs(r.left - rect.left) > 4;
       });
-      if (!target) return;
-      if (els.indexOf(dragEl) < els.indexOf(target)) box.insertBefore(dragEl, target.nextSibling); else box.insertBefore(dragEl, target);
-    }
-    function startDrag(el) {
-      pending = null; dragEl = el;
-      box.classList.add('sort-active'); el.classList.add('sort-dragging');
+      gap.className = 'sort-gap';
+      gap.style.height = rect.height + 'px';
+      drag = { el: el, gap: gap, css: el.getAttribute('style'), before: order().join(), grid: grid, left: rect.left,
+               dx: x - rect.left, dy: y - rect.top, x: x, y: y };
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      document.documentElement.classList.add('sorting');     // zuerst: der Browser soll die Seite nicht nachruecken
+      box.insertBefore(gap, el);
+      el.classList.add('sort-float');
+      el.style.width = rect.width + 'px'; el.style.height = rect.height + 'px'; el.style.left = '0px'; el.style.top = '0px';
+      var zero = el.getBoundingClientRect();                  // falls ein Elternelement "fixed" verschiebt
+      drag.zero = { x: zero.left + (zero.width - rect.width) / 2, y: zero.top + (zero.height - rect.height) / 2 };
+      follow();
       if (navigator.vibrate) navigator.vibrate(15);
-      document.addEventListener('pointermove', onMove, true);
-      document.addEventListener('pointerup', endDrag, true);
-      document.addEventListener('pointercancel', endDrag, true);
-      document.addEventListener('touchmove', blockTouch, { capture: true, passive: false });
-      scroller = setInterval(function () {                // am oberen/unteren Rand mitscrollen
-        if (!dragEl) return;
-        if (last.y < EDGE) window.scrollBy(0, -SCROLL_STEP); else if (last.y > window.innerHeight - EDGE) window.scrollBy(0, SCROLL_STEP);
-      }, 30);
+      drag.scroller = setInterval(function () {               // am oberen/unteren Rand mitscrollen
+        if (!drag || drag.done) return;
+        if (lost()) { abort(); return; }
+        var by = drag.y < EDGE ? -STEP : drag.y > window.innerHeight - EDGE ? STEP : 0;
+        if (by) { window.scrollBy(0, by); place(); }
+      }, 20);
     }
+
+    function follow() {
+      drag.el.style.left = ((drag.grid ? drag.x - drag.dx : drag.left) - drag.zero.x) + 'px';
+      drag.el.style.top = (drag.y - drag.dy - drag.zero.y) + 'px';
+    }
+
+    function shift(el) { var t = getComputedStyle(el).transform; return t && t !== 'none' ? new DOMMatrix(t) : { m41: 0, m42: 0 }; }
+
+    /* Der freie Platz wandert dorthin, wo die schwebende Karte steht. */
+    function place() {
+      var el = drag.el, gap = drag.gap, others = all().filter(function (o) { return o !== el; });
+      var follows = function (o) { return !!(gap.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING); };
+      var next, current = others.find(follows);
+      if (drag.grid) {                                        // Kacheln: die Kachel unter dem Zeiger macht Platz
+        var over = others.find(function (o) {
+          var r = o.getBoundingClientRect(), m = shift(o), left = r.left - m.m41, top = r.top - m.m42;
+          return drag.x >= left && drag.x <= left + r.width && drag.y >= top && drag.y <= top + r.height;
+        });
+        if (!over) return;
+        next = follows(over) ? others[others.indexOf(over) + 1] : over;
+      } else {
+        var middle = drag.y - drag.dy + el.offsetHeight / 2;
+        next = others.find(function (o) { var r = o.getBoundingClientRect(); return middle < r.top - shift(o).m42 + r.height / 2; });
+      }
+      if (next === current) return;
+      var from = others.map(function (o) { return o.getBoundingClientRect(); });
+      if (next) box.insertBefore(gap, next); else if (others.length) box.insertBefore(gap, others[others.length - 1].nextSibling); else box.appendChild(gap);
+      others.forEach(function (o, i) {                        // weich nachruecken
+        if (!o.animate) return;
+        o.getAnimations().forEach(function (a) { a.cancel(); });
+        var to = o.getBoundingClientRect(), x = from[i].left - to.left, y = from[i].top - to.top;
+        if (x || y) o.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 170, easing: 'ease-out' });
+      });
+    }
+
+    function move(ev) {
+      if (press) {
+        var far = Math.abs(ev.clientX - press.x) > TOLERANCE || Math.abs(ev.clientY - press.y) > TOLERANCE;
+        if (far && press.mouse) begin();
+        else if (far) { cancelPress(); unlisten(); }          // am Handy ist das Wischen Scrollen
+      }
+      if (!drag || drag.done) return;
+      ev.preventDefault();
+      if (lost()) { abort(); return; }
+      drag.x = ev.clientX; drag.y = ev.clientY;
+      follow();
+      place();
+    }
+
+    function end(ev) {
+      cancelPress();
+      unlisten();
+      if (!drag || drag.done) return;
+      if (lost()) { finish(); return; }
+      if (ev.type === 'pointerup') { drag.x = ev.clientX; drag.y = ev.clientY; follow(); place(); }   // letzte Position zaehlt
+      drag.done = true;
+      clearInterval(drag.scroller);
+      var swallow = function (e) { e.preventDefault(); e.stopPropagation(); };    // das Loslassen loest keinen Knopf aus
+      document.addEventListener('click', swallow, true);
+      setTimeout(function () { document.removeEventListener('click', swallow, true); }, 60);
+      var to = drag.gap.getBoundingClientRect();
+      drag.el.classList.add('sort-drop');
+      drag.el.style.left = (to.left - drag.zero.x) + 'px';
+      drag.el.style.top = (to.top - drag.zero.y) + 'px';
+      setTimeout(function () {
+        if (lost()) { finish(); return; }
+        var before = drag.before;
+        box.insertBefore(drag.el, drag.gap);
+        finish();
+        var ids = order();
+        if (ids.join() === before) return;
+        if (opts.url) {
+          fetch(opts.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('Fehler ' + r.status)); }); })
+            .then(function () { if (window.savedToast) window.savedToast('Reihenfolge gespeichert ✓'); })
+            .catch(function (e) { if (window.shellyMsg) window.shellyMsg(e.message, true); });
+        }
+        if (opts.onDone) opts.onDone(ids);
+      }, 150);
+    }
+
     box.addEventListener('pointerdown', function (e) {
-      if (e.button !== undefined && e.button > 0) return;
-      if (opts.canStart && !opts.canStart()) return;
-      var el = e.target.closest ? items().find(function (it) { return it.contains(e.target); }) : null;
-      if (!el || e.target.closest(INTERACTIVE)) return;
-      cancelPending();
+      if (drag || e.button > 0 || e._sortTaken) return;       // verschachtelte Listen: die innere gewinnt
+      var el = all().find(function (it) { return it.contains(e.target); });
+      if (!el || e.target.closest(NOGRAB) || (opts.skip && e.target.closest(opts.skip))) return;
+      if (opts.canStart && !opts.canStart(el)) return;
+      e._sortTaken = true;
+      cancelPress();
       setActive(true);
-      last.x = e.clientX; last.y = e.clientY;
-      pending = { x: e.clientX, y: e.clientY, timer: setTimeout(function () { startDrag(el); }, LONG_MS) };
+      press = { el: el, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse', timer: setTimeout(begin, HOLD_MS) };
+      document.addEventListener('pointermove', move, true);
+      document.addEventListener('pointerup', end, true);
+      document.addEventListener('pointercancel', end, true);
+      document.addEventListener('touchmove', holdPage, { capture: true, passive: false });
     });
-    box.addEventListener('pointermove', function (e) {
-      if (pending && (Math.abs(e.clientX - pending.x) > TOLERANCE || Math.abs(e.clientY - pending.y) > TOLERANCE)) cancelPending();
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { box.addEventListener(ev, function () { if (!dragEl) cancelPending(); }); });
-    box.addEventListener('contextmenu', function (e) { if (pending || dragEl) e.preventDefault(); });
+    box.addEventListener('contextmenu', function (e) { if (press || drag) e.preventDefault(); });
+    box.addEventListener('dragstart', function (e) { if (press || drag) e.preventDefault(); });
   };
 })();

@@ -390,40 +390,11 @@ $('camgrid').addEventListener('click', async e => {
 });
 
 /* Reihenfolge: Kachel lange druecken und verschieben (wie die Kacheln auf dem Dashboard). Gilt fuer dein Konto und gilt auf allen deinen Geraeten. */
-(function makeCamsSortable() {
-  const g = $('camgrid'), LONG_PRESS_MS = 500, MOVE_TOLERANCE = 10;
-  let pending = null, dragEl = null;
-  const cancelPending = () => { if (pending) { clearTimeout(pending.timer); pending = null; } };
-  const endDrag = () => {
-    if (!dragEl) return;
-    dragEl.classList.remove('dragging'); g.classList.remove('reordering');
-    const ids = [...g.querySelectorAll('.cam')].map(el => el.dataset.cam);
-    dragEl = null;
+sortableList('camgrid', { item: '.cam', idOf: el => el.dataset.cam, skip: '.cam-edit, .cam-box.fs, summary',
+  onDone: ids => {
     CAMS.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     api('/api/cameras/my-order', 'POST', { ids }).then(() => toast('Reihenfolge gespeichert ✓')).catch(e => toast(e.message, true));
-  };
-  g.addEventListener('pointerdown', e => {
-    const el = e.target.closest('.cam');
-    if (!el || e.target.closest('button, input, select, textarea, summary, label, .cam-edit, .cam-box.fs')) return;      // Bedienelemente bleiben normal bedienbar
-    cancelPending();
-    pending = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-      pending = null; dragEl = el; g.classList.add('reordering'); el.classList.add('dragging');
-      if (navigator.vibrate) navigator.vibrate(15);
-    }, LONG_PRESS_MS) };
-  });
-  g.addEventListener('pointermove', e => {
-    if (pending) { if (Math.abs(e.clientX - pending.x) > MOVE_TOLERANCE || Math.abs(e.clientY - pending.y) > MOVE_TOLERANCE) cancelPending(); return; }
-    if (!dragEl) return;
-    e.preventDefault();
-    const els = [...g.querySelectorAll('.cam')];
-    const target = els.find(el => { if (el === dragEl) return false; const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
-    if (!target) return;
-    if (els.indexOf(dragEl) < els.indexOf(target)) g.insertBefore(dragEl, target.nextSibling); else g.insertBefore(dragEl, target);
-  }, { passive: false });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => g.addEventListener(ev, () => { cancelPending(); endDrag(); }));
-  g.addEventListener('contextmenu', e => { if (pending || dragEl) e.preventDefault(); });
-  g.addEventListener('touchmove', e => { if (dragEl && e.cancelable) e.preventDefault(); }, { passive: false });         // Verschieben aktiv: Seite nicht mitscrollen
-})();
+  } });
 
 $('cam-add-toggle').addEventListener('click', () => { const f = $('cam-add'); f.style.display = f.style.display === 'none' ? '' : 'none'; });
 function syncKind() {
