@@ -132,7 +132,7 @@ function pwWarn(id) {                             // Hinweis "Leistung eintragen
   if (el) el.style.display = Number(DV[id].power_w) > 0 ? 'none' : '';
 }
 function autoRemove(id) { AUTO = AUTO.filter(x => x !== id); touch(); renderSurplus(); }
-function autoMove(id, dir) { const i = AUTO.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= AUTO.length) return; [AUTO[i], AUTO[j]] = [AUTO[j], AUTO[i]]; touch(); renderSurplus(); }
+sortableList('surplus-devs', { onDone: ids => { AUTO = ids.concat(AUTO.filter(x => !ids.includes(x))); touch(); renderSurplus(); } });
 function renderSurplus() {
   const box = $('surplus-devs');
   const addable = S.devs.filter(d => !AUTO.includes(d.id) && d.switchable !== false && !S.ruledDevs.includes(d.id));     // Geraete mit Regeln gehoeren den Regeln
@@ -142,14 +142,12 @@ function renderSurplus() {
   box.innerHTML = AUTO.length ? AUTO.map((id, n) => {
     const d = dev(id); if (!d) return '';
     const v = DV[id], eid = escH(id);
-    return `<div data-dev="${eid}" style="border:1px solid var(--border);border-radius:10px;padding:10px">
+    return `<div data-dev="${eid}" data-sort-id="${eid}" style="border:1px solid var(--border);border-radius:10px;padding:10px;cursor:grab">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <b style="min-width:22px;text-align:center;color:var(--timer)" title="Priorität">${n + 1}.</b>
         <span style="font-size:22px">${escH(d.icon)}</span>
         <div style="flex:1;min-width:150px"><b>${escH(d.name)}</b><div class="muted">${escH(d.ip)} · <span class="dev-stat">${statText(d)}</span></div></div>
         <div style="display:flex;gap:8px;margin-left:auto">
-          <button class="ghost" onclick="autoMove('${eid}', -1)" title="Höhere Priorität (früher zuschalten)">▲</button>
-          <button class="ghost" onclick="autoMove('${eid}', 1)" title="Niedrigere Priorität (später zuschalten)">▼</button>
           <button class="ghost" onclick="autoRemove('${eid}')" title="Aus der Automatik nehmen">✕</button>
         </div>
       </div>

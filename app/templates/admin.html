@@ -46,8 +46,7 @@
   html:not(.is-admin) .admin-only, html:not(.is-admin) .edit-panel { display: none !important; }
   html:not(.is-admin) .icon-pick { pointer-events: none; background: none; border-color: transparent; }
   .tile-list { display: flex; flex-direction: column; gap: 4px; }
-  .tile-row { display: flex; align-items: center; gap: 6px; }
-  .tile-row .tile-mv { padding: 2px 8px; font-size: 12px; margin: 0; }
+  .tile-row { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; cursor: grab; }
   /* Rechteverwaltung */
   .rg-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
   .rg { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; background: var(--card); }
@@ -1167,28 +1166,20 @@ const PARAM_KEYS = ['battery_usable_kwh','daily_usage_kwh','grid_charge_limit_w'
   'battery_expected_cycles','smart_planner_safety_buffer_pct',
   'periodic_full_charge_days','periodic_full_charge_target_soc'];
 
-/* ---- "Meine Ansicht": Kippschalter + ▲▼, je Konto fuer sich selbst - ersetzt die frueher globale
+/* ---- "Meine Ansicht": Kippschalter + Ziehen, je Konto fuer sich selbst - ersetzt die frueher globale
    "Kacheln"-Karte (die fuer ALLE Konten auf einmal galt und dadurch ueberfluessig war, jetzt wo
    jedes Konto seine Ansicht selbst einstellt). Nutzt /api/my-tiles, wirkt sich nie auf andere aus.
    Kacheln, die der Admin fuer dieses Konto nicht freigegeben hat (siehe "Weitere Benutzer"),
    tauchen hier gar nicht erst auf - nicht nur ausgegraut. */
 let myTileDefs = [], myTileOrder = [], myBaseOrder = [], myAdminCeiling = null;
-function moveMyTile(key, dir) {
-  const i = myTileOrder.indexOf(key), j = i + dir;
-  if (i < 0 || j < 0 || j >= myTileOrder.length) return;
-  [myTileOrder[i], myTileOrder[j]] = [myTileOrder[j], myTileOrder[i]];
-  renderMyTileToggles();
-}
 function renderMyTileToggles() {
   const checks = {};
   myTileDefs.forEach(t => { const el = document.getElementById('my-' + t.key); if (el) checks[t.key] = el.checked; });
   const defs = myTileOrder.map(k => myTileDefs.find(t => t.key === k)).filter(Boolean);   // vom Admin nicht freigegebene Kacheln stehen gar nicht erst in myTileDefs
-  document.getElementById('my-tile-toggles').innerHTML = defs.map((t, i) => `
-    <div style="display:flex;align-items:center;gap:14px">
+  document.getElementById('my-tile-toggles').innerHTML = defs.map(t => `
+    <div data-sort-id="${t.key}" style="display:flex;align-items:center;gap:14px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;cursor:grab">
       <label class="switch" style="margin:0"><input type="checkbox" id="my-${t.key}"><span class="slider"></span></label>
       <div style="flex:1;min-width:0"><b>${t.label}</b><div class="muted">${t.hint}</div></div>
-      <button type="button" class="ghost" onclick="moveMyTile('${t.key}', -1)" ${i === 0 ? 'disabled' : ''} title="Weiter nach oben">▲</button>
-      <button type="button" class="ghost" onclick="moveMyTile('${t.key}', 1)" ${i === defs.length - 1 ? 'disabled' : ''} title="Weiter nach unten">▼</button>
     </div>`).join('');
   myTileDefs.forEach(t => { if (t.key in checks) document.getElementById('my-' + t.key).checked = checks[t.key]; });
 }
@@ -1219,6 +1210,7 @@ document.getElementById('my-tiles-save').addEventListener('click', async () => {
     savedToast('Gespeichert ✓');
   } catch (e) { msg.textContent = e.message; msg.style.color = '#e5544a'; setTimeout(() => { msg.style.color = ''; msg.textContent = ''; }, 6000); }
 });
+sortableList('my-tile-toggles', { onDone: ids => { myTileOrder = ids; document.getElementById('my-tile-toggles').dispatchEvent(new Event('change', { bubbles: true })); } });
 loadMyTiles();
 
 async function loadMinSoc() {
@@ -1693,21 +1685,17 @@ function tilesHtml(idPrefix, tiles, order) {
   const keys = [...(order || GLOBAL_ORDER || []).filter(k => byKey[k]), ...TILES_META.map(t => t[0]).filter(k => !(order || GLOBAL_ORDER || []).includes(k))];   // Reihenfolge fuer dieses Konto (sonst die globale)
   return `<div id="${idPrefix}-tiles-wrap" style="margin-top:14px">
     <b>Dashboard-Kacheln für dieses Konto</b>
-    <div class="muted" style="margin:4px 0 8px"><b>Haken</b> = darf diese Kachel überhaupt sehen (die Obergrenze – innerhalb davon kann sich das Konto selbst in „Meine Ansicht“ noch weiter einschränken). <b>Pfeile ▲▼</b> = Reihenfolge auf dem Dashboard dieses Kontos. Wer „Meine Ansicht“ ändern darf, kann sie für sich selbst wieder umsortieren.</div>
+    <div class="muted" style="margin:4px 0 8px"><b>Haken</b> = darf diese Kachel überhaupt sehen (die Obergrenze – innerhalb davon kann sich das Konto selbst in „Meine Ansicht“ noch weiter einschränken). <b>Ziehen</b> = Reihenfolge auf dem Dashboard dieses Kontos. Wer „Meine Ansicht“ ändern darf, kann sie für sich selbst wieder umsortieren.</div>
     <div class="tile-list" data-prefix="${idPrefix}">${keys.map(k => { const [, label] = byKey[k]; return `
-      <div class="tile-row" data-tile-row="${k}">
-        <button type="button" class="ghost tile-mv" data-dir="-1" title="Nach oben" aria-label="Nach oben">▲</button><button type="button" class="ghost tile-mv" data-dir="1" title="Nach unten" aria-label="Nach unten">▼</button>
+      <div class="tile-row" data-tile-row="${k}" data-sort-id="${k}">
         <label class="chip" style="font-weight:normal"><input type="checkbox" id="${idPrefix}-tile-${k}" ${allowed.includes(k) || k === 'show_favorites_card' ? 'checked' : ''}${k === 'show_favorites_card' ? ' disabled' : ''}><span>${escHUsers(label)}${k === 'show_favorites_card' ? '' : ''}</span></label>
       </div>`; }).join('')}</div>
   </div>`;
 }
-document.addEventListener('click', e => {                           // Kachel in der Liste verschieben
-  const b = e.target.closest('.tile-mv'); if (!b) return;
-  const row = b.closest('.tile-row'), dir = +b.dataset.dir;
-  const sib = dir < 0 ? row.previousElementSibling : row.nextElementSibling; if (!sib) return;
-  dir < 0 ? row.parentNode.insertBefore(row, sib) : row.parentNode.insertBefore(sib, row);
-  row.dispatchEvent(new Event('change', { bubbles: true }));
-});
+document.addEventListener('pointerdown', e => {                     // Kachel-Liste je Konto: ziehen (beim ersten Anfassen anbinden)
+  const list = e.target.closest && e.target.closest('.tile-list'); if (!list) return;
+  sortableList(list, { onDone: () => (list.firstElementChild || list).dispatchEvent(new Event('change', { bubbles: true })) });
+}, true);
 // Die Kachel-Liste ist nur sinnvoll, wenn das Konto ueberhaupt (lesend oder schreibend) aufs Dashboard darf -
 // bei "Kein Zugriff" gibt es dort nichts zum Einschraenken.
 function syncTilesVisibility(idPrefix) {

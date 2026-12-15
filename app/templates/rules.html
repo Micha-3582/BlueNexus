@@ -515,9 +515,8 @@ function actRow(a, branch, flow) {
     const vk = (list.find(x => x.id === a.id) || {}).kind;
     body = `<b>🎚 Eigener Schalter</b> <select class="a-vid" style="width:auto" onchange="virtKind(this);ruleEdited(this)">${optHtml(opts, a.id)}</select> ${sel('a-vst', a.state, virtActs(vk, a.state))}`;
   }
-  const mv = flow ? `<button class="ghost" style="padding:2px 8px" title="nach oben" onclick="actMove(this,-1)">↑</button><button class="ghost" style="padding:2px 8px" title="nach unten" onclick="actMove(this,1)">↓</button>` : '';
   return `<div class="act" data-branch="${branch}" data-type="${t}" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(255,255,255,.04);border-radius:8px;padding:6px 8px;margin-top:6px">
-    ${body}<span style="margin-left:auto;display:flex;gap:4px">${mv}<button class="ghost" style="padding:2px 9px" title="Aktion entfernen" onclick="actDel(this)">✕</button></span></div>`;
+    ${body}<span style="margin-left:auto;display:flex;gap:4px"><button class="ghost" style="padding:2px 9px" title="Aktion entfernen" onclick="actDel(this)">✕</button></span></div>`;
 }
 function collectAct(x) {
   const t = x.dataset.type, q = c => x.querySelector('.' + c);
@@ -586,12 +585,14 @@ function condDel(btn) {
   touch(); renderRules();
 }
 function spAll(cb) { const box = ruleBox(cb); syncRule(box); touch(); renderRules(); }
-function actMove(btn, dir) {
-  const row = btn.closest('.act'), box = ruleBox(row), r = syncRule(box), b = row.dataset.branch;
-  const i = [...box.querySelectorAll(`.act[data-branch="${b}"]`)].indexOf(row), j = i + dir;
-  if (j < 0 || j >= r[b].length) return;
-  [r[b][i], r[b][j]] = [r[b][j], r[b][i]]; touch(); renderRules();
-}
+/* Schritte eines Ablaufs umsortieren: ziehen (beim ersten Anfassen anbinden; im Zustands-Modus spielt die Reihenfolge keine Rolle) */
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest && e.target.closest('.act'); if (!row) return;
+  const box = ruleBox(row), list = row.parentElement;
+  list.querySelectorAll(':scope > .act').forEach((el, i) => { el.dataset.sortId = i; });
+  sortableList(list, { item: '.act', canStart: () => (R.find(x => x.id === box.dataset.rule) || {}).mode === 'flow',
+    onDone: () => { syncRule(box); touch(); renderRules(); } });
+}, true);
 // Standard fuer neue Ablaeufe: bei Wegfall der Bedingung sofort beenden - ausser bei Impuls-Ausloesern (Knopf, 'Um HH:MM'), die gleich wieder wegfallen
 const isKeySensor = c => c.type === 'sensor' && /^key_/.test(((S.sensors || []).find(x => x.id === c.sensor_id) || {}).kind || '');
 const flowAbortDefault = r => !r.when.conds.some(c => (c.type === 'virtual' && c.is === 'pressed') || c.type === 'telegram' || c.type === 'change' || c.type === 'at' || c.type === 'sun' || isKeySensor(c));

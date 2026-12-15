@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.68.0 – 15.12.2026
+- Geändert: **Ziehen statt Pfeiltasten.** Auch „Meine Ansicht“, die Dashboard-Kacheln pro Konto, die Prioritäten der Überschuss-Automatik und die Schritte eines Ablaufs werden jetzt mit dem Swap-Effekt sortiert. Die Pfeiltasten entfallen.
+
 ## 1.67.1 – 14.12.2026
 - Behoben: **Beim Verschieben fiel die Karte manchmal von selbst zurück.** Lud sich die Liste währenddessen neu, brach das Ziehen ab. Jetzt wartet das Neuladen, bis die Karte losgelassen ist.
 
