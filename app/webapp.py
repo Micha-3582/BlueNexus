@@ -178,7 +178,7 @@ def inject_preview():
     return {"preview_user": getattr(g, "preview", None)}
 
 
-PUBLIC_ENDPOINTS = {"api_thermo_ingest", "api_thermo_fw", "share_items", "share_act", "share_ac", "api_v1_info", "api_v1_items", "api_v1_item", "api_v1_energy", "api_v1_energy_history", "api_v1_forecast", "api_v1_status", "api_v1_climate", "login", "login_2fa", "api_csp_report", "forgot", "api_forgot_send", "api_forgot_reset", "create_account", "restore", "nfc_tag", "nfc_pair", "tas_hook", "nfc_index", "logout", "static", "service_worker", "manifest"}
+PUBLIC_ENDPOINTS = {"api_thermo_ingest", "api_thermo_fw", "share_items", "share_act", "share_ac", "api_v1_info", "api_v1_items", "api_v1_item", "api_v1_energy", "api_v1_energy_history", "api_v1_forecast", "api_v1_status", "api_v1_climate", "api_v1_rules", "api_v1_rule_drafts", "api_v1_rule_draft", "login", "login_2fa", "api_csp_report", "forgot", "api_forgot_send", "api_forgot_reset", "create_account", "restore", "nfc_tag", "nfc_pair", "tas_hook", "nfc_index", "logout", "static", "service_worker", "manifest"}
 
 _attempts: dict[str, list] = {}
 _attempts_lock = threading.Lock()
@@ -5739,6 +5739,59 @@ def api_v1_climate():
     except Exception as e:                                             # noqa: BLE001
         log.warning("Schnittstelle (Klima): %s", e)
         return _api_json({"error": "Klima nicht lesbar"}, 500)
+
+
+_draft_hits: dict = {}
+
+
+@app.route("/api/v1/rules", methods=["GET"])
+def api_v1_rules():
+    key, bad = _api_area("rules")
+    if bad:
+        return bad
+    try:
+        rl = [n for r in rules.list_rules() for n in rules.to_new(r)]
+        return _api_json(extapi.rules_payload(rl, rules.load().get("groups", []), rules.rollup_status(dict(rule_engine.status))))
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Regeln): %s", e)
+        return _api_json({"error": "Regeln nicht lesbar"}, 500)
+
+
+@app.route("/api/v1/rules/drafts", methods=["POST"])
+def api_v1_rule_drafts():
+    """Regelentwurf anlegen: immer ausgeschaltet, Gruppe "KI-Entwuerfe", Name mit "KI: ". Optional "replace": ID eines eigenen, noch ausgeschalteten Entwurfs."""
+    key, bad = _api_area("rule_drafts")
+    if bad:
+        return bad
+    now = time.time()
+    hits = [t for t in _draft_hits.get(key["id"], []) if now - t < 60]
+    if len(hits) >= 10:
+        return _api_json({"error": "Zu viele Entwürfe in kurzer Zeit – bitte kurz warten."}, 429)
+    _draft_hits[key["id"]] = hits + [now]
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _api_json({"error": "Regelobjekt als JSON erwartet"}, 400)
+    replace = str(body.pop("replace", "") or "").strip() or None
+    try:
+        r = rules.add_draft(body, by=key["name"], replace_id=replace)
+    except rules.RuleError as e:
+        return _api_json({"error": str(e)}, 400)
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Entwurf): %s", e)
+        return _api_json({"error": "Entwurf konnte nicht angelegt werden"}, 500)
+    autolog.log("rules", f"Entwurf von KI {'überschrieben' if replace else 'angelegt'}: „{r['name']}“ (Schlüssel {key['name']}) – ausgeschaltet, bitte prüfen", rule=r["id"])
+    return _api_json({"v": extapi.API_VERSION, "ok": True, "draft": True, "id": r["id"], "name": r["name"], "enabled": False, "group": rules.DRAFT_GROUP}, 201)
+
+
+@app.route("/api/v1/rules/drafts/<rule_id>", methods=["DELETE"])
+def api_v1_rule_draft(rule_id):
+    key, bad = _api_area("rule_drafts")
+    if bad:
+        return bad
+    if not rules.delete_draft(rule_id):
+        return _api_json({"error": "nicht gefunden – nur ausgeschaltete KI-Entwürfe lassen sich löschen"}, 404)
+    autolog.log("rules", f"Entwurf von KI gelöscht (Schlüssel {key['name']})", rule=rule_id)
+    return _api_json({"v": extapi.API_VERSION, "ok": True})
 
 
 # Verwaltung der Schluessel (nur Administratoren: nicht in ENDPOINT_AREA = Benutzerverwaltung noetig)

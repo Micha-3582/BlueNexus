@@ -705,6 +705,104 @@ def update_rule(rule_id: str, body: dict) -> dict | None:
     return None
 
 
+# ---- Entwuerfe von der KI (ueber die Schnittstelle /api/v1/rules/drafts): immer ausgeschaltet, nie von der KI einschaltbar
+DRAFT_SOURCE = "ai-draft"
+DRAFT_GROUP = "KI-Entwürfe"
+DRAFT_PREFIX = "KI: "
+DRAFT_MAX = 20
+DRAFT_BLOCKED = {"http": "Adresse aufrufen", "rule": "Regel ein-/ausschalten", "lock": "Türschloss", "smoke": "Rauchmelder-Alarm"}
+
+
+def _draft_refs(r: dict) -> list:
+    """(Art, Kennung, Beschriftung) aller Geraete/Sensoren/Schalter, die ein Entwurf nennt - damit die KI keine erfundenen Kennungen anlegt."""
+    out = []
+    for c in all_conditions(r):
+        if c.get("type") == "device":
+            out.append(("device", c["device_id"], "Gerät"))
+        elif c.get("type") in ("sensor", "change"):
+            out.append(("sensor", c["sensor_id"], "Sensor"))
+        elif c.get("type") == "virtual":
+            out.append(("virtual", c["id"], "Eigener Schalter"))
+    for a in (r.get("then") or []) + (r.get("else") or []):
+        t = a.get("type", "switch")
+        if t in ("switch", "toggle"):
+            out.append(("device", a["device_id"], "Gerät"))
+        elif t == "ac":
+            out.append(("device", a["id"], "Klimaanlage"))
+        elif t == "virtual":
+            out.append(("virtual", a["id"], "Eigener Schalter"))
+        elif t == "setpoint":
+            out += [("setpoint", i, "Thermostat") for i in a["device_ids"]]
+    return out
+
+
+def _known_ids() -> dict:
+    import homematic
+    import shelly
+    import virtual
+    return {"device": {d["id"] for d in shelly.load_devices()}, "sensor": {x["id"] for x in homematic.load_sensors()},
+            "virtual": {x["id"] for x in virtual.load()}, "setpoint": {x["id"] for x in homematic.load_setpoints()}}
+
+
+def add_draft(body: dict, by: str = "", replace_id: str | None = None) -> dict:
+    """Entwurf einer KI anlegen (oder einen eigenen, noch ausgeschalteten Entwurf ueberschreiben). Erzwingt: ausgeschaltet, Gruppe "KI-Entwuerfe",
+    Namenspraefix "KI: ", Marker. Gesperrt sind Schritte, die nach aussen wirken oder andere Regeln schalten. Pruefung wie bei jeder Regel (RuleError)."""
+    if not isinstance(body, dict):
+        raise RuleError("Regel ungültig")
+    b = {k: v for k, v in body.items() if k not in ("id", "source", "draft_by", "draft_at", "keep_enabled")}
+    if "when" not in b:
+        raise RuleError("Entwurf: bitte die Form mit „when“, „then“ und „else“ verwenden")
+    b["enabled"] = False
+    b["run_now"] = False
+    name = str(b.get("name") or "").strip()
+    if name.lower().startswith(DRAFT_PREFIX.strip().lower()):
+        name = name[len(DRAFT_PREFIX.strip()):].lstrip()
+    if not name:
+        raise RuleError("Entwurf: einen Namen angeben")
+    b["name"] = (DRAFT_PREFIX + name)[:60]
+    with _rule_lock:
+        d = load()
+        if replace_id:
+            old = next((x for x in d["rules"] if x["id"] == replace_id), None)
+            if not old or old.get("source") != DRAFT_SOURCE or old.get("enabled", True):
+                raise RuleError("Überschreiben nur bei einem eigenen, noch ausgeschalteten KI-Entwurf möglich")
+        elif sum(1 for x in d["rules"] if x.get("source") == DRAFT_SOURCE) >= DRAFT_MAX:
+            raise RuleError(f"Es liegen schon {DRAFT_MAX} KI-Entwürfe vor – bitte erst welche prüfen, einschalten oder löschen")
+        gid = next((g["id"] for g in d.get("groups", []) if g.get("name") == DRAFT_GROUP), None)
+        if not gid:
+            gid = "g_" + uuid.uuid4().hex[:6]
+            d.setdefault("groups", []).append({"id": gid, "name": DRAFT_GROUP})
+        b["group"] = gid
+        r = normalize_rule(b, replace_id)
+        for a in (r.get("then") or []) + (r.get("else") or []):
+            t = a.get("type", "switch")
+            if t in DRAFT_BLOCKED:
+                raise RuleError(f"Die Aktion „{DRAFT_BLOCKED[t]}“ ist für KI-Entwürfe gesperrt – das richtet Michael selbst in der App ein")
+        known = _known_ids()
+        for kind, rid, label in _draft_refs(r):
+            if rid not in known[kind]:
+                raise RuleError(f"{label} „{rid}“ gibt es nicht – bitte die Kennung (id) aus der Liste der Einträge verwenden")
+        r["source"] = DRAFT_SOURCE
+        r["draft_by"] = str(by)[:40]
+        r["draft_at"] = datetime.now().isoformat(timespec="seconds")
+        if replace_id:
+            d["rules"] = [r if x["id"] == replace_id else x for x in d["rules"]]
+        else:
+            d["rules"].append(r)
+        _save(d)
+        return r
+
+
+def delete_draft(rule_id: str) -> bool:
+    """Nur ein KI-Entwurf, der noch ausgeschaltet ist. Rueckgabe: geloescht?"""
+    with _rule_lock:
+        d = load()
+        r = next((x for x in d["rules"] if x["id"] == rule_id), None)
+        if not r or r.get("source") != DRAFT_SOURCE or r.get("enabled", True):
+            return False
+    return delete_rule(rule_id)
+
+
 def normalize_groups(groups: list, known: set) -> tuple:
     """Gruppen pruefen: [{id, name}] in Reihenfolge. Unbekannte (neue) IDs bekommen eine echte ID. Rueckgabe: (Gruppen, {alte ID -> neue ID})."""
     if not isinstance(groups, list):

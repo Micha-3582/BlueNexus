@@ -1081,6 +1081,40 @@ Neben den Einträgen kann ein Schlüssel vier **Bereiche** lesen. Jeder Bereich 
 
 Jeder Messwert ist ein Objekt `{ "value": Zahl, "unit": "W" }` (`value` ist `null`, wenn nicht lesbar), nie nur Text. Jede Antwort trägt `updated_at`; bei `energy` ist `online` `false`, wenn die Anlage nicht erreichbar ist. Vorzeichen: Batterie `power` positiv = lädt, negativ = entlädt; Netz `power` positiv = Bezug, negativ = Einspeisung.
 
+### Regeln lesen und Entwürfe anlegen (seit 1.70.0)
+
+Zwei weitere Bereiche (Haken je Schlüssel unter ✎). Am besten bekommt ein Programm, das Entwürfe schreibt, **einen eigenen Schlüssel**; ein Schlüssel ohne den jeweiligen Haken bekommt `404`.
+
+| Bereich | Adresse | Wirkung |
+|---|---|---|
+| Regeln lesen | `GET /api/v1/rules` | alle Regeln: `id`, `name`, `group`, `enabled`, `mode` (`state` = Zustand halten, `flow` = Ablauf), `draft`, `state`, `when`, `then`, `else` (Adressen von Web-Aufrufen sind leer) |
+| Entwürfe anlegen | `POST /api/v1/rules/drafts` | legt eine Regel als **Entwurf** an. Optional `"replace": "<ID>"` überschreibt einen eigenen, noch ausgeschalteten Entwurf |
+| | `DELETE /api/v1/rules/drafts/<ID>` | löscht einen noch ausgeschalteten KI-Entwurf |
+
+**Was ein Entwurf immer ist:** ausgeschaltet (`enabled` wird erzwungen, egal was mitgeschickt wird), in der Gruppe „KI-Entwürfe“, der Name beginnt mit „KI: “, in der Regelliste mit „🤖 Entwurf von KI“ gekennzeichnet. **Einschalten kann nur der Benutzer** in der App (Schalter in der Liste); mit dem Einschalten oder Bearbeiten entfällt die Kennzeichnung. Die Schnittstelle kann nichts einschalten, keine fremden Regeln ändern oder löschen. Höchstens 20 Entwürfe gleichzeitig, höchstens 10 Anlegungen pro Minute und Schlüssel (sonst `429`); jeder Entwurf steht im Regel-Logbuch. Die Prüfung ist dieselbe wie in der App (Fehler: `400` mit deutschem Text), dazu müssen alle genannten Geräte, Sensoren und Schalter existieren. **Gesperrt für Entwürfe:** „Adresse aufrufen“ (`http`), „Regel ein-/ausschalten“ (`rule`), „Türschloss“ (`lock`) und „Rauchmelder-Alarm“ (`smoke`) – das richtet man selbst in der App ein.
+
+**Kennungen:** Die `id` aus `/api/v1/items` (`ref` = `Art:id`) gilt direkt: `device:lampe` → `"device_id": "lampe"` (Geräte-Bedingung, Aktion „Gerät schalten“, Klimaanlage `{"type":"ac","id":"…"}`), `sensor:temp` → `"sensor_id": "temp"`, `virtual:xyz` → `"id": "xyz"`. Thermostate: `id` aus `/api/v1/climate` (`setpoint:<id>`) in `"device_ids"` der Aktion „Sollwert“.
+
+**Aufbau** (`mode` `"flow"` = Ablauf, sonst Zustand halten; nur beim Ablauf sind Schritte wie Warten, Sollwert, Klima, Nachricht erlaubt):
+
+```json
+{ "name": "Flurlicht bei vollem Akku", "when": { "mode": "all", "conds": [
+    { "type": "soc", "op": "above", "pct": 90 },
+    { "type": "time", "from": "10:00", "to": "16:00" } ] },
+  "then": [ { "device_id": "lampe", "state": "on" } ],
+  "else": [ { "device_id": "lampe", "state": "off" } ] }
+```
+
+```json
+{ "name": "Klima kühlen bei Überschuss", "mode": "flow", "when": { "mode": "all", "conds": [
+    { "type": "sensor", "sensor_id": "temp", "op": "above", "value": 26 } ] },
+  "then": [ { "type": "ac", "id": "klima1", "power": "on", "mode": "cool", "target": 24 },
+            { "type": "wait", "seconds": 7200 },
+            { "type": "ac", "id": "klima1", "power": "off" } ], "else": [] }
+```
+
+Bedingungen (`type`): `soc` (`op` below/above, `pct`), `price` (`ct`), `time` (`from`, `to`, `days` 0=Montag), `at` (`time`), `sun`, `sunwin`, `sensor` (`sensor_id`, `op`+`value` oder `is` true/false), `device` (`device_id`, `is` on/off oder `op`+`value` Watt), `virtual` (`id`, `is`), `weekday` (`days`), `sun_tomorrow` (`kwh`), `budget` (`minutes`), `rule` (`id`, `is`). Schritte (`type`): `switch` (Standard: `device_id`, `state` on/off), `toggle`, `wait` (`seconds`), `setpoint`, `ac`, `notify` (`text`), `pushover`, `photo`, `video`, `sound`, `virtual`, `blind`, `wled`, `wol`, `chime`.
+
 Werte von `state` für Ja/Nein-Sensoren (ist ein Sensor in BlueNexus „umgekehrt“ eingestellt, sind `state` und `text` bereits darauf angepasst):
 
 | Sensorart | wahr (`true`) | falsch (`false`) |

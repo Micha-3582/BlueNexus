@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.70.0 – 17.12.2026
+- Neu: **Regeln über die Schnittstelle lesen und Entwürfe anlegen.** Zwei neue Bereiche je Schlüssel: `GET /api/v1/rules` und `POST /api/v1/rules/drafts`. Entwürfe sind immer ausgeschaltet, liegen in der Gruppe „KI-Entwürfe“, tragen „KI: “ im Namen und sind in der Regelliste mit „🤖 Entwurf von KI“ gekennzeichnet; einschalten kann nur der Benutzer in der App. Gesperrt für Entwürfe: Adresse aufrufen, Regel schalten, Türschloss, Rauchmelder-Alarm. Höchstens 20 Entwürfe.
+
 ## 1.69.0 – 17.12.2026
 - Neu: **Schnittstelle um Bereiche erweitert (nur lesend, nur lokales Netz).** Je Schlüssel gibt es Haken für Energie (`/api/v1/energy`, `/api/v1/energy/history`), Prognose und Ladeplan (`/api/v1/forecast`), Betriebszustand (`/api/v1/status`) und Thermostate/Klimaanlagen (`/api/v1/climate`). Messwerte als Zahl mit Einheit, ohne Haken antwortet die Adresse mit 404. `/api/v1/` nennt zusätzlich die freigegebenen Bereiche.
 

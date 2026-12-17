@@ -34,7 +34,7 @@ for p in ("/api/v1/energy", "/api/v1/energy/history", "/api/v1/forecast", "/api/
     assert G(p, tok0).status_code == 404, p                                    # Schluessel ohne Haken: nicht vorhanden
 info = G("/api/v1/", tok0).get_json(); assert info["scopes"] == [] and set(info["endpoints"]) == {"items", "item"}
 info = G("/api/v1/", tok).get_json(); assert info["scopes"] == ["energy", "forecast", "status", "climate"] and "energy_history" in info["endpoints"], info
-assert all(a["granted"] for a in info["areas"])
+assert [a["id"] for a in info["areas"] if a["granted"]] == ["energy", "forecast", "status", "climate"]
 
 d = G("/api/v1/energy", tok).get_json()
 assert d["online"] and d["battery"]["soc"]["value"] == 63.4 and d["updated_at"], d

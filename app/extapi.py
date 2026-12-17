@@ -477,11 +477,11 @@ def start_sampler(active=lambda: True) -> None:
 
 # ---------------------------------------------------------------- Bereiche (Energie, Prognose, Status, Klima) - nur lesend
 # Jeder Schluessel hat dafuer eigene Haken ("areas"); ohne Haken gibt es dort nichts. Das hat mit der Auswahl der Eintraege nichts zu tun.
-AREAS = ("energy", "forecast", "status", "climate")
+AREAS = ("energy", "forecast", "status", "climate", "rules", "rule_drafts")
 AREA_LABEL = {"energy": "Energie (aktuelle Anlagenwerte, Verlauf)", "forecast": "Prognose und Ladeplan", "status": "Betriebszustand",
-              "climate": "Thermostate und Klimaanlagen"}
+              "climate": "Thermostate und Klimaanlagen", "rules": "Regeln lesen", "rule_drafts": "Regelentwürfe anlegen (immer ausgeschaltet)"}
 AREA_PATH = {"energy": ["/api/v1/energy", "/api/v1/energy/history"], "forecast": ["/api/v1/forecast"], "status": ["/api/v1/status"],
-             "climate": ["/api/v1/climate"]}
+             "climate": ["/api/v1/climate"], "rules": ["/api/v1/rules"], "rule_drafts": ["/api/v1/rules/drafts"]}
 
 
 def normalize_areas(areas) -> list:
@@ -679,3 +679,20 @@ def climate_payload(setpoints: list, ac: list) -> dict:
                     "mode": d.get("mode"), "fan": d.get("fan"), "target": _m(d.get("target_c"), "°C", 1), "indoor": _m(d.get("indoor_c"), "°C", 1),
                     "outdoor": _m(d.get("outdoor_c"), "°C", 1)})
     return {"v": API_VERSION, "thermostats": th, "air_conditioners": acs, "updated_at": now}
+
+
+def rules_payload(rule_list: list, groups: list, states: dict) -> dict:
+    """Alle Regeln in lesbarer Form (ohne Adressen von Web-Aufrufen). Entwuerfe von der KI sind mit draft=true gekennzeichnet."""
+    import copy
+    gname = {g["id"]: g.get("name") for g in groups}
+    out = []
+    for r in rule_list:
+        r = copy.deepcopy(r)
+        for br in ("then", "else"):
+            for st in r.get(br) or []:
+                if isinstance(st, dict) and st.get("type") == "http":
+                    st["url"] = ""
+        out.append({"id": r["id"], "name": r.get("name", ""), "group": gname.get(r.get("group")) or "", "enabled": bool(r.get("enabled", True)),
+                    "mode": "flow" if r.get("mode") == "flow" else "state", "draft": r.get("source") == "ai-draft", "draft_at": r.get("draft_at"),
+                    "state": (states.get(r["id"]) or {}).get("state"), "when": r.get("when"), "then": r.get("then") or [], "else": r.get("else") or []})
+    return {"v": API_VERSION, "rules": out, "drafts": sum(1 for x in out if x["draft"]), "updated_at": _iso(time.time())}
