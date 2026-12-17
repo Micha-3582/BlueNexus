@@ -5,7 +5,12 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function when(ts) { return ts ? new Date(ts * 1000).toLocaleString('de-DE') : '–'; }
   function render(j) {
-    var pol = j.policies || {}, head = Object.keys(pol).map(function (k) {
+    var pol = {}, all = j.policies || {};
+    Object.keys(all).forEach(function (k) { if (all[k].reports > 0) pol[k] = all[k]; });
+    j.entries = (j.entries || []).filter(function (e) { return pol[e.p]; });
+    var card = document.getElementById('csp-card');
+    if (card) card.style.display = j.entries.length ? '' : 'none';           // nur sichtbar, wenn der Browser etwas meldet
+    var head = Object.keys(pol).map(function (k) {
       var p = pol[k], kinds = Object.keys(p.by_rule || {}).map(function (r) { return esc(r) + ': ' + p.by_rule[r]; }).join(', ');
       return '<div style="margin:4px 0"><b>' + esc(p.label) + '</b> · ' + p.reports + ' Meldungen an ' + p.places + ' Stellen' + (kinds ? ' <span class="muted">(' + kinds + ')</span>' : '') + '</div>';
     }).join('');

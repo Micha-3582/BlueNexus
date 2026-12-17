@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.70.1 – 17.12.2026
+- Geändert: **Karte „Schutzregel der Seiten“ erscheint nur noch, wenn der Browser wirklich etwas meldet.** Im Normalfall (0 Meldungen) ist sie ausgeblendet. Die alten Messdaten der strengen Regel („Streng“, Zehntausende Meldungen) werden nicht mehr angezeigt und beim Start verworfen.
+
 ## 1.70.0 – 17.12.2026
 - Neu: **Regeln über die Schnittstelle lesen und Entwürfe anlegen.** Zwei neue Bereiche je Schlüssel: `GET /api/v1/rules` und `POST /api/v1/rules/drafts`. Entwürfe sind immer ausgeschaltet, liegen in der Gruppe „KI-Entwürfe“, tragen „KI: “ im Namen und sind in der Regelliste mit „🤖 Entwurf von KI“ gekennzeichnet; einschalten kann nur der Benutzer in der App. Gesperrt für Entwürfe: Adresse aufrufen, Regel schalten, Türschloss, Rauchmelder-Alarm. Höchstens 20 Entwürfe.
 

@@ -64,6 +64,8 @@ def _load_locked() -> dict:
             with open(PATH, encoding="utf-8") as f:
                 d = json.load(f)
             _data = d if isinstance(d, dict) and isinstance(d.get("entries"), dict) else {"entries": {}, "since": time.time()}
+            if os.environ.get("BLUENEXUS_CSP_PROBE") != "1":            # alte Messdaten der strengen Regel (seit 1.63.6 nicht mehr gemessen) fallen weg
+                _data["entries"] = {k: v for k, v in _data["entries"].items() if v.get("p") != "b"}
         except (OSError, ValueError):
             _data = {"entries": {}, "since": time.time()}
     return _data
