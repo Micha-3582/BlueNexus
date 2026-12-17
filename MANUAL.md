@@ -1067,6 +1067,20 @@ Ein Aufruf aus dem Browser einer fremden Webseite (JavaScript) wird vom Browser 
 | `changed_at` | **Seit wann** der Eintrag diesen Zustand hat (Zeitpunkt, an dem BlueNexus den Zustand zuerst gesehen hat; bleibt nach einem Neustart erhalten) – z. B. für „Tor offen seit 11:58“ |
 | `updated_at` | Zeitpunkt der Abfrage |
 
+### Bereiche: Energie, Prognose, Betriebszustand, Klima (seit 1.69.0)
+
+Neben den Einträgen kann ein Schlüssel vier **Bereiche** lesen. Jeder Bereich hat unter ✎ einen eigenen Haken und ist ohne Haken **nicht vorhanden** (die Adresse antwortet mit `404`, so wie bei einer unbekannten Adresse). Weiterhin gilt: nur lesen, nur aus dem lokalen Netz. `GET /api/v1/` zeigt in `areas` (mit `granted`), `scopes` und `endpoints`, was der Schlüssel darf.
+
+| Bereich (Haken) | Adresse | Inhalt |
+|---|---|---|
+| Energie | `GET /api/v1/energy` | Batterie (`soc`, `power`, `direction`: `charging`/`discharging`/`idle`, Spannung, Strom, Kapazität, gespeicherte Energie), PV (Gesamt, Wechselrichter, Laderegler, je Quelle), Netz (`power`, `direction`: `import`/`export`, Bezug/Einspeisung heute), Haus (`load`), ESS-Modus |
+| Energie | `GET /api/v1/energy/history?from=JJJJ-MM-TT&to=JJJJ-MM-TT&step=day\|hour\|quarter` | Summen je Tag (bis 92 Tage), Stunde (bis 8 Tage) oder Viertelstunde (bis 3 Tage): `solar`, `consumption`, `grid_import`, `grid_export`, `battery_charge`, `battery_discharge` (kWh), `grid_cost` (EUR), `soc_avg/min/max` (%). Ohne Angaben: die letzten 7 Tage je Tag. `complete` ist `false` für noch laufende Zeiträume |
+| Prognose | `GET /api/v1/forecast` | PV-Prognose (VRM) heute/morgen/Rest heute mit Stundenwerten, Verbrauchsprognose, und was die Ladesteuerung daraus plant (`plan`: Strategie, Begründung, Ladefenster, geplante Viertelstunden mit Preis, aktueller Preis, Probelauf) |
+| Betriebszustand | `GET /api/v1/status` | `ok`, `warnings`, Zustand der Ladesteuerung, laufende Regeln, nicht erreichbare Geräte |
+| Klima | `GET /api/v1/climate` | Thermostate (Solltemperatur) und Klimaanlagen (Modus, Soll, Innen, Außen), nur lesend |
+
+Jeder Messwert ist ein Objekt `{ "value": Zahl, "unit": "W" }` (`value` ist `null`, wenn nicht lesbar), nie nur Text. Jede Antwort trägt `updated_at`; bei `energy` ist `online` `false`, wenn die Anlage nicht erreichbar ist. Vorzeichen: Batterie `power` positiv = lädt, negativ = entlädt; Netz `power` positiv = Bezug, negativ = Einspeisung.
+
 Werte von `state` für Ja/Nein-Sensoren (ist ein Sensor in BlueNexus „umgekehrt“ eingestellt, sind `state` und `text` bereits darauf angepasst):
 
 | Sensorart | wahr (`true`) | falsch (`false`) |

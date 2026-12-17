@@ -178,7 +178,7 @@ def inject_preview():
     return {"preview_user": getattr(g, "preview", None)}
 
 
-PUBLIC_ENDPOINTS = {"api_thermo_ingest", "api_thermo_fw", "share_items", "share_act", "share_ac", "api_v1_info", "api_v1_items", "api_v1_item", "login", "login_2fa", "api_csp_report", "forgot", "api_forgot_send", "api_forgot_reset", "create_account", "restore", "nfc_tag", "nfc_pair", "tas_hook", "nfc_index", "logout", "static", "service_worker", "manifest"}
+PUBLIC_ENDPOINTS = {"api_thermo_ingest", "api_thermo_fw", "share_items", "share_act", "share_ac", "api_v1_info", "api_v1_items", "api_v1_item", "api_v1_energy", "api_v1_energy_history", "api_v1_forecast", "api_v1_status", "api_v1_climate", "login", "login_2fa", "api_csp_report", "forgot", "api_forgot_send", "api_forgot_reset", "create_account", "restore", "nfc_tag", "nfc_pair", "tas_hook", "nfc_index", "logout", "static", "service_worker", "manifest"}
 
 _attempts: dict[str, list] = {}
 _attempts_lock = threading.Lock()
@@ -5611,7 +5611,9 @@ def api_v1_info():
         ver = ""
     return _api_json({"api": "BlueNexus", "v": extapi.API_VERSION, "name": _api_name(), "version": ver, "time": datetime.now().astimezone().isoformat(timespec="seconds"),
                       "key": {"name": key["name"], "all": bool(key.get("all")), "items": len(key.get("items") or [])},
-                      "endpoints": {"items": "/api/v1/items", "item": "/api/v1/items/<ref>"}})
+                      "areas": [{"id": a, "label": extapi.AREA_LABEL[a], "granted": extapi.has_area(key, a)} for a in extapi.AREAS],
+                      "scopes": [a for a in extapi.AREAS if extapi.has_area(key, a)],
+                      "endpoints": extapi.endpoints_for(key)})
 
 
 @app.route("/api/v1/items", methods=["GET"])
@@ -5647,6 +5649,98 @@ def api_v1_item(ref):
     return _api_json({"v": extapi.API_VERSION, "item": items[0]})
 
 
+def _api_area(area: str):
+    """(Schluessel, None) wenn der Schluessel den Bereich lesen darf, sonst (None, 404) - ein nicht freigegebener Bereich verraet sich nicht."""
+    key, bad = _api_auth()
+    if bad:
+        return None, bad
+    if not extapi.has_area(key, area):
+        return None, _api_json({"error": "nicht gefunden"}, 404)
+    return key, None
+
+
+@app.route("/api/v1/energy", methods=["GET"])
+def api_v1_energy():
+    """Aktuelle Anlagenwerte (Batterie, PV, Netz, Haus). Nur mit freigegebenem Bereich Energie."""
+    key, bad = _api_area("energy")
+    if bad:
+        return bad
+    try:
+        live = api_live().get_json()
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Energie): %s", e)
+        live = {"ok": False, "reason": "Anlage nicht lesbar"}
+    return _api_json(extapi.energy_payload(live))
+
+
+@app.route("/api/v1/energy/history", methods=["GET"])
+def api_v1_energy_history():
+    """Summen je Tag/Stunde/Viertelstunde. ?from=JJJJ-MM-TT&to=JJJJ-MM-TT&step=day|hour|quarter (Standard: letzte 7 Tage je Tag)."""
+    key, bad = _api_area("energy")
+    if bad:
+        return bad
+    try:
+        return _api_json(extapi.history_payload(store, request.args.get("from", ""), request.args.get("to", ""), request.args.get("step", "day")))
+    except extapi.ApiKeyError as e:
+        return _api_json({"error": str(e)}, 400)
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Verlauf): %s", e)
+        return _api_json({"error": "Verlauf nicht lesbar"}, 500)
+
+
+@app.route("/api/v1/forecast", methods=["GET"])
+def api_v1_forecast():
+    key, bad = _api_area("forecast")
+    if bad:
+        return bad
+    try:
+        with ctrl.lock:
+            st = dict(ctrl.status)
+        return _api_json(extapi.forecast_payload(vrm.forecast(), st))
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Prognose): %s", e)
+        return _api_json({"error": "Prognose nicht lesbar"}, 500)
+
+
+@app.route("/api/v1/status", methods=["GET"])
+def api_v1_status():
+    key, bad = _api_area("status")
+    if bad:
+        return bad
+    try:
+        with ctrl.lock:
+            st = dict(ctrl.status)
+        states = []
+        try:
+            names = {r.get("id"): r.get("name") for r in (rules.load().get("rules") or [])}
+            for rid, v in rules.rollup_status(dict(rule_engine.status)).items():
+                if v.get("state") == "on":
+                    states.append({"id": rid, "name": names.get(rid) or rid, "state": "on"})
+        except Exception as e:                                         # noqa: BLE001
+            log.debug("Schnittstelle (Status, Regeln): %s", e)
+        offline = [{"ref": "device:" + d["id"], "name": d.get("name") or d["id"]}
+                   for d in shelly.list_with_status(max_age=600, deadline=2.0, pending_ok=True)
+                   if d.get("online") is False and d.get("show")]
+        return _api_json(extapi.status_payload(st, ctrl.last_tick, ctrl.last_error, True, states, offline, store.battery_watchdog_state()))
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Status): %s", e)
+        return _api_json({"error": "Status nicht lesbar"}, 500)
+
+
+@app.route("/api/v1/climate", methods=["GET"])
+def api_v1_climate():
+    key, bad = _api_area("climate")
+    if bad:
+        return bad
+    try:
+        sps = homematic.list_setpoints_with_values(live=True)
+        acs = [d for d in shelly.list_with_status(max_age=300, deadline=3.0, pending_ok=True) if d.get("kind") in ("midea", "esphome_ac")]
+        return _api_json(extapi.climate_payload(sps, acs))
+    except Exception as e:                                             # noqa: BLE001
+        log.warning("Schnittstelle (Klima): %s", e)
+        return _api_json({"error": "Klima nicht lesbar"}, 500)
+
+
 # Verwaltung der Schluessel (nur Administratoren: nicht in ENDPOINT_AREA = Benutzerverwaltung noetig)
 @app.route("/api/apikeys", methods=["GET", "POST"])
 def api_apikeys():
@@ -5654,7 +5748,7 @@ def api_apikeys():
         return jsonify(extapi.list_public())
     b = request.get_json(silent=True) or {}
     try:
-        k, token = extapi.create(b.get("name"), bool(b.get("all")), b.get("items"), b.get("allow"))
+        k, token = extapi.create(b.get("name"), bool(b.get("all")), b.get("items"), b.get("allow"), b.get("areas"))
     except extapi.ApiKeyError as e:
         return jsonify(error=str(e)), 400
     return jsonify(key=k, token=token), 201
@@ -5677,7 +5771,8 @@ def api_apikey(kid):
     b = request.get_json(silent=True) or {}
     try:
         k = extapi.update(kid, b.get("name"), b.get("all") if isinstance(b.get("all"), bool) else None, b.get("items") if isinstance(b.get("items"), list) else None,
-                          b.get("allow") if isinstance(b.get("allow"), list) else None)
+                          b.get("allow") if isinstance(b.get("allow"), list) else None,
+                          b.get("areas") if isinstance(b.get("areas"), list) else None)
     except extapi.ApiKeyError as e:
         return jsonify(error=str(e)), 400
     return jsonify(key=k) if k else (jsonify(error="nicht gefunden"), 404)

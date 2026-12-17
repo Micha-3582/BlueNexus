@@ -127,7 +127,8 @@ def _name(raw) -> str:
 def public(k: dict) -> dict:
     """Fuer den Browser: ohne Hash."""
     return {"id": k["id"], "name": k["name"], "prefix": k.get("prefix", ""), "created": k.get("created", 0), "last_used": k.get("last_used", 0),
-            "last_ip": k.get("last_ip", ""), "all": bool(k.get("all")), "items": list(k.get("items") or []), "allow": list(k.get("allow") or [])}
+            "last_ip": k.get("last_ip", ""), "all": bool(k.get("all")), "items": list(k.get("items") or []), "allow": list(k.get("allow") or []),
+            "areas": list(k.get("areas") or [])}
 
 
 # ---------------------------------------------------------------- Schluessel verwalten
@@ -135,7 +136,7 @@ def list_public() -> list:
     return [public(k) for k in load_keys()]
 
 
-def create(name, all_items=False, items=None, allow=None):
+def create(name, all_items=False, items=None, allow=None, areas=None):
     """Neuen Schluessel anlegen. Rueckgabe (Eintrag, Schluessel im Klartext) - der Klartext wird nur dieses eine Mal geliefert."""
     nm = _name(name)
     refs, al = normalize_refs(items), normalize_allow(allow)
@@ -145,13 +146,13 @@ def create(name, all_items=False, items=None, allow=None):
             raise ApiKeyError(f"Höchstens {MAX_KEYS} Schlüssel")
         token = TOKEN_PREFIX + secrets.token_urlsafe(30)
         k = {"id": "k-" + secrets.token_hex(4), "name": nm, "hash": _hash(token), "prefix": token[:len(TOKEN_PREFIX) + 4], "created": time.time(), "last_used": 0,
-             "last_ip": "", "all": bool(all_items), "items": refs, "allow": al}
+             "last_ip": "", "all": bool(all_items), "items": refs, "allow": al, "areas": normalize_areas(areas)}
         keys.append(k)
         _save_keys(keys)
     return public(k), token
 
 
-def update(kid: str, name=None, all_items=None, items=None, allow=None) -> dict | None:
+def update(kid: str, name=None, all_items=None, items=None, allow=None, areas=None) -> dict | None:
     with _lock:
         keys = load_keys()
         k = next((x for x in keys if x["id"] == kid), None)
@@ -165,6 +166,8 @@ def update(kid: str, name=None, all_items=None, items=None, allow=None) -> dict 
             k["items"] = normalize_refs(items)
         if allow is not None:
             k["allow"] = normalize_allow(allow)
+        if areas is not None:
+            k["areas"] = normalize_areas(areas)
         _save_keys(keys)
         return public(k)
 
@@ -470,3 +473,209 @@ def start_sampler(active=lambda: True) -> None:
                 log.warning("Schnittstelle: Hintergrundlauf: %s", e)
     _sampler = threading.Thread(target=run, daemon=True, name="extapi-sampler")
     _sampler.start()
+
+
+# ---------------------------------------------------------------- Bereiche (Energie, Prognose, Status, Klima) - nur lesend
+# Jeder Schluessel hat dafuer eigene Haken ("areas"); ohne Haken gibt es dort nichts. Das hat mit der Auswahl der Eintraege nichts zu tun.
+AREAS = ("energy", "forecast", "status", "climate")
+AREA_LABEL = {"energy": "Energie (aktuelle Anlagenwerte, Verlauf)", "forecast": "Prognose und Ladeplan", "status": "Betriebszustand",
+              "climate": "Thermostate und Klimaanlagen"}
+AREA_PATH = {"energy": ["/api/v1/energy", "/api/v1/energy/history"], "forecast": ["/api/v1/forecast"], "status": ["/api/v1/status"],
+             "climate": ["/api/v1/climate"]}
+
+
+def normalize_areas(areas) -> list:
+    out = []
+    for a in areas if isinstance(areas, list) else []:
+        a = str(a or "")
+        if a in AREAS and a not in out:
+            out.append(a)
+    return out
+
+
+def has_area(key: dict, area: str) -> bool:
+    return area in (key.get("areas") or [])
+
+
+def endpoints_for(key: dict) -> dict:
+    ep = {"items": "/api/v1/items", "item": "/api/v1/items/<ref>"}
+    for a in AREAS:
+        if has_area(key, a):
+            for p in AREA_PATH[a]:
+                ep[p.split("/api/v1/")[1].replace("/", "_")] = p
+    return ep
+
+
+def _m(value, unit: str, digits: int | None = None) -> dict:
+    """Messwert maschinenlesbar: Zahl + Einheit (None = nicht lesbar)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and digits is not None:
+        value = round(float(value), digits)
+    return {"value": value, "unit": unit}
+
+
+def _dir(v, plus: str, minus: str, limit: float = 20.0) -> str:
+    if not isinstance(v, (int, float)) or abs(v) < limit:
+        return "idle"
+    return plus if v > 0 else minus
+
+
+def energy_payload(live: dict, now: float | None = None) -> dict:
+    """Aktuelle Anlagenwerte aus den Live-Werten des Cerbo (live = Antwort von /api/live). Vorzeichen:
+    Batterie-Leistung positiv = laedt, negativ = entlaedt; Netz-Leistung positiv = Bezug, negativ = Einspeisung."""
+    now = time.time() if now is None else now
+    stamp = _iso(now)
+    if not live or not live.get("ok"):
+        return {"v": API_VERSION, "online": False, "error": str((live or {}).get("reason") or "Anlage nicht lesbar"), "updated_at": stamp}
+    sysd = live.get("system") or {}
+    bat = sysd.get("battery") or {}
+    grid = sysd.get("grid") or {}
+    gt = live.get("grid_today") or {}
+    soc = live.get("soc", bat.get("soc"))
+    bp = bat.get("power")
+    state = bat.get("state")
+    direction = {1: "charging", 2: "discharging", 0: "idle"}.get(state) or _dir(bp, "charging", "discharging")
+    gp = grid.get("total")
+    out = {"v": API_VERSION, "online": True, "updated_at": stamp,
+           "battery": {"soc": _m(soc, "%", 1), "power": _m(bp, "W", 0), "direction": direction, "voltage": _m(bat.get("voltage"), "V", 2),
+                       "current": _m(bat.get("current"), "A", 1), "usable_capacity": _m(live.get("battery_usable_kwh"), "kWh", 1),
+                       "stored": _m(round(float(live["battery_usable_kwh"]) * float(soc) / 100, 2), "kWh", 2)
+                       if isinstance(live.get("battery_usable_kwh"), (int, float)) and isinstance(soc, (int, float)) else _m(None, "kWh")},
+           "pv": {"power": _m(sysd.get("solar_total"), "W", 0), "inverter": _m((sysd.get("pv_inverter") or {}).get("total"), "W", 0),
+                  "charger": _m(sysd.get("pv_charger"), "W", 0),
+                  "sources": [{"name": s.get("name"), "power": _m(s.get("power"), "W", 0)} for s in live.get("pv_sources") or []]},
+           "grid": {"power": _m(gp, "W", 0), "direction": _dir(gp, "import", "export"),
+                    "import_today": _m(gt.get("import"), "kWh", 2) if isinstance(gt, dict) else _m(None, "kWh"),
+                    "export_today": _m(gt.get("export"), "kWh", 2) if isinstance(gt, dict) else _m(None, "kWh")},
+           "load": {"power": _m((sysd.get("loads") or {}).get("total"), "W", 0)},
+           "ess": {"mode": live.get("ess_mode")}}
+    return out
+
+
+def _day_rows(store, day: str, now) -> list:
+    return store.energy_history_for_day(day, now)
+
+
+def _sum_rows(rows: list) -> dict:
+    s = {k: 0.0 for k in ("solar", "consumption", "grid_import", "grid_export", "battery_charge", "battery_discharge", "grid_cost_ct")}
+    socs = [r["soc_avg"] for r in rows if r.get("soc_avg") is not None]
+    mins = [r["soc_min"] for r in rows if r.get("soc_min") is not None]
+    maxs = [r["soc_max"] for r in rows if r.get("soc_max") is not None]
+    for r in rows:
+        s["solar"] += r.get("solar", 0.0)
+        s["consumption"] += r.get("verbrauch", 0.0)
+        s["grid_import"] += r.get("g_load", 0.0) + r.get("g_batt", 0.0)
+        s["grid_export"] += r.get("s_grid", 0.0) + r.get("b_grid", 0.0)
+        s["battery_charge"] += r.get("s_batt", 0.0) + r.get("g_batt", 0.0)
+        s["battery_discharge"] += r.get("b_load", 0.0) + r.get("b_grid", 0.0)
+        s["grid_cost_ct"] += r.get("grid_cost_ct", 0.0)
+    out = {k: round(v, 3) for k, v in s.items() if k != "grid_cost_ct"}
+    out["grid_cost"] = round(s["grid_cost_ct"] / 100.0, 3)
+    out["soc_avg"] = round(sum(socs) / len(socs), 1) if socs else None
+    out["soc_min"] = min(mins) if mins else None
+    out["soc_max"] = max(maxs) if maxs else None
+    return out
+
+
+HISTORY_UNITS = {"solar": "kWh", "consumption": "kWh", "grid_import": "kWh", "grid_export": "kWh", "battery_charge": "kWh", "battery_discharge": "kWh",
+                 "grid_cost": "EUR", "soc_avg": "%", "soc_min": "%", "soc_max": "%"}
+STEP_LIMIT_DAYS = {"day": 92, "hour": 8, "quarter": 3}
+
+
+def history_payload(store, frm: str, to: str, step: str, now: datetime | None = None) -> dict:
+    """Summen je Tag, Stunde oder Viertelstunde (kWh). Vorzeichenfrei: PV-Ertrag, Verbrauch, Netzbezug/-einspeisung, Batterie geladen/entladen."""
+    from datetime import timedelta
+    now = now or datetime.now()
+    if step not in STEP_LIMIT_DAYS:
+        raise ApiKeyError("step: day, hour oder quarter")
+    try:
+        d_to = datetime.strptime(to, "%Y-%m-%d").date() if to else now.date()
+        d_from = datetime.strptime(frm, "%Y-%m-%d").date() if frm else d_to - timedelta(days=6 if step == "day" else 0)
+    except ValueError:
+        raise ApiKeyError("from/to: Datum im Format JJJJ-MM-TT")
+    if d_from > d_to:
+        raise ApiKeyError("from liegt nach to")
+    days = (d_to - d_from).days + 1
+    if days > STEP_LIMIT_DAYS[step]:
+        raise ApiKeyError(f"Bei step={step} höchstens {STEP_LIMIT_DAYS[step]} Tage auf einmal")
+    rows = []
+    for i in range(days):
+        day = (d_from + timedelta(days=i)).isoformat()
+        q = _day_rows(store, day, now)
+        if step == "day":
+            rows.append({"day": day, "complete": day < now.date().isoformat(), **_sum_rows(q)})
+        elif step == "quarter":
+            for r in q:
+                rows.append({"start": f"{day}T{r['hour']}", "complete": True, **_sum_rows([r])})
+        else:
+            for h in range(24):
+                rows.append({"start": f"{day}T{h:02d}:00", "complete": True, **_sum_rows(q[h * 4:h * 4 + 4])})
+    if step != "day":                                          # die laufende Viertelstunde/Stunde ist noch nicht abgeschlossen
+        cur = now.strftime("%Y-%m-%dT%H:") + ("%02d" % (now.minute // 15 * 15) if step == "quarter" else "00")
+        for r in rows:
+            if r["start"] >= cur and r["start"][:10] >= now.date().isoformat():
+                r["complete"] = r["start"] < cur
+    return {"v": API_VERSION, "from": d_from.isoformat(), "to": d_to.isoformat(), "step": step, "units": HISTORY_UNITS, "rows": rows,
+            "updated_at": _iso(time.time())}
+
+
+def forecast_payload(vrm_data: dict, status: dict, prices: list | None = None) -> dict:
+    """PV-Prognose (VRM) und was die Ladesteuerung daraus plant."""
+    vd = vrm_data or {}
+    now = time.time()
+
+    def block(d: dict | None) -> dict | None:
+        if not d:
+            return None
+        hrs = []
+        for h in d.get("hours") or []:
+            try:
+                hrs.append({"start": datetime.fromtimestamp(int(h["ts"])).astimezone().isoformat(timespec="minutes"), "day": h.get("day"),
+                            "energy": _m(round(float(h["wh"]) / 1000.0, 3), "kWh")})
+            except (KeyError, TypeError, ValueError):
+                continue
+        return {"today": _m(d.get("today_kwh"), "kWh", 2), "tomorrow": _m(d.get("tomorrow_kwh"), "kWh", 2),
+                "remaining_today": _m(d.get("remaining_today_kwh"), "kWh", 2), "hours": hrs}
+    st = status or {}
+    plan = None
+    if st.get("ok"):
+        plan = {"strategy": st.get("strategy"), "reason": st.get("reason"), "charging_allowed_now": bool(st.get("allow_now")),
+                "windows": st.get("plan_windows") or "", "planned_slots": [{"start": s.get("start"), "price": _m(s.get("price"), "ct/kWh", 2)}
+                                                                          for s in st.get("plan_slots") or []],
+                "price_now": _m(st.get("now_price"), "ct/kWh", 2), "trial_run": bool(st.get("dry_run")), "manual_override": bool(st.get("override")),
+                "pv_source": st.get("pv_source"), "pv_today": _m(st.get("pv_today"), "kWh", 2), "pv_tomorrow": _m(st.get("pv_tom"), "kWh", 2)}
+    return {"v": API_VERSION, "configured": bool(vd.get("configured")), "error": vd.get("error"), "solar": block(vd) if vd.get("hours") else None,
+            "consumption": block(vd.get("cons")), "plan": plan, "source_updated_at": vd.get("updated"), "updated_at": _iso(now)}
+
+
+def status_payload(status: dict, last_tick, last_error, rules_enabled: bool, rule_states: list, offline: list, watchdog: dict | None) -> dict:
+    """Zustand der Anlage in einem Objekt: laeuft alles, was wurde zuletzt gemacht, Warnungen."""
+    st = status or {}
+    warnings = []
+    if not st.get("ok"):
+        warnings.append(str(st.get("reason") or "Ladesteuerung nicht bereit"))
+    if last_error:
+        warnings.append(str(last_error))
+    if watchdog and (watchdog.get("status") or {}).get("active"):
+        warnings.append("Batterie-Watchdog aktiv: " + str((watchdog["status"] or {}).get("detail") or ""))
+    if offline:
+        warnings.append(f"{len(offline)} Gerät(e) nicht erreichbar")
+    ok = not warnings
+    return {"v": API_VERSION, "ok": ok, "warnings": warnings, "updated_at": _iso(time.time()),
+            "control": {"ready": bool(st.get("ok")), "last_run": last_tick, "ess_mode": st.get("ess_text"), "strategy": st.get("strategy"),
+                        "reason": st.get("reason"), "trial_run": bool(st.get("dry_run")), "manual_override": bool(st.get("override")),
+                        "soc": _m(st.get("soc"), "%", 1), "ev_active": bool(st.get("ev_active"))},
+            "rules": {"enabled": bool(rules_enabled), "active": rule_states},
+            "offline_devices": offline}
+
+
+def climate_payload(setpoints: list, ac: list) -> dict:
+    """Thermostate (Solltemperatur) und Klimaanlagen (Modus, Soll, Innen), nur lesend."""
+    now = _iso(time.time())
+    th = [{"ref": "setpoint:" + s["id"], "id": s["id"], "name": s.get("name") or s["id"], "room": s.get("room") or "", "online": s.get("value") is not None,
+           "target": _m(s.get("value"), "°C", 1)} for s in setpoints]
+    acs = []
+    for d in ac:
+        acs.append({"ref": "device:" + d["id"], "id": d["id"], "name": d.get("name") or d["id"], "online": bool(d.get("online")), "on": d.get("on") if d.get("online") else None,
+                    "mode": d.get("mode"), "fan": d.get("fan"), "target": _m(d.get("target_c"), "°C", 1), "indoor": _m(d.get("indoor_c"), "°C", 1),
+                    "outdoor": _m(d.get("outdoor_c"), "°C", 1)})
+    return {"v": API_VERSION, "thermostats": th, "air_conditioners": acs, "updated_at": now}
