@@ -470,7 +470,7 @@
 </div>
 
 <div class="card">
-  <h2><svg class="h2i" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><rect x="20" y="10" width="2" height="4"/></svg>Periodische Vollladung <span class="qhelp" role="button" tabindex="0" data-help="Für die Batteriegesundheit (Zellausgleich durch das BMS, genauere Alterungsschätzung) sollte der Akku gelegentlich ganz voll werden. Die Funktion hebt alle X Tage die Ladeobergrenze auf das Vollladungs-Ziel an.<br><br><b>Wann</b> geladen wird, entscheidet weiterhin die Intelligente Planung bzw. die Preis-Strategie – nie blind sofort, sondern im nächsten günstigen Moment oder bei genug Sonne. Findet sich länger kein Anlass, bleibt die Vollladung fällig. Die PV-Reserve bleibt unangetastet: Die letzten Prozent soll möglichst die Sonne liefern.">?</span></h2>
+  <h2><svg class="h2i" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><rect x="20" y="10" width="2" height="4"/></svg>Periodische Vollladung <span class="qhelp" role="button" tabindex="0" data-help="Für die Batteriegesundheit (Zellausgleich durch das BMS, genauere Alterungsschätzung) sollte der Akku gelegentlich ganz voll werden. Ist sie fällig (alle X Tage), lädt BlueNexus die Batterie <b>nachts zwischen 0 und 7 Uhr (Niedrigtarif) am Stück</b> voll. Tagsüber wird dafür kein Netzstrom gekauft und nicht auf Sonne gewartet. Erreicht ist die Vollladung ab Ziel minus 1 Prozentpunkt (die Anzeige springt selten auf 100 %).">?</span></h2>
   <div class="sub">Hebt die Grenze „Netzladen bis“ in festen Abständen an, damit das BMS die Zellen ausgleichen kann.</div>
   <div class="grid2">
     <div><label>Intervall (Tage)
@@ -3743,7 +3743,7 @@ function renderFullChargeStatus(fc) {
   if (!fc || !fc.enabled) { el.textContent = 'Aus – trage links ein Intervall ein, um sie zu aktivieren.'; return; }
   const zuletzt = fc.last_date ? `Zuletzt erreicht: ${fmtDateDE(fc.last_date)}.` : 'Bisher noch nie erreicht.';
   if (fc.pending) {
-    el.textContent = `⏳ Fällig – wartet auf einen günstigen Moment bzw. genug Sonne, um auf ${fc.target_soc.toFixed(0)} % zu laden. ${zuletzt}`;
+    el.textContent = `⏳ Fällig – wird in der nächsten Nacht (0–7 Uhr) am Stück auf ${(fc.target_soc - 1).toFixed(0)} % geladen. ${zuletzt}`;
   } else if (fc.days_left === 0) {
     el.textContent = `⏳ Heute fällig. ${zuletzt}`;
   } else if (fc.days_left != null) {

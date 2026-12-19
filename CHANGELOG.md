@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.71.0 – 19.12.2026
+- Geändert: **Periodische Vollladung als Nachtsitzung.** Ist sie fällig, wird sie im Niedrigtarif (0–7 Uhr) am Stück geladen. Tagsüber wird dafür kein Netzstrom mehr gekauft und nicht mehr auf Sonne gewartet (im Winter blieb die Vollladung sonst wochenlang bei 99 % hängen). Als erreicht gilt das Ziel minus 1 Prozentpunkt, weil die Anzeige in ganzen Prozent kaum 100 % zeigt.
+
 ## 1.70.1 – 17.12.2026
 - Geändert: **Karte „Schutzregel der Seiten“ erscheint nur noch, wenn der Browser wirklich etwas meldet.** Im Normalfall (0 Meldungen) ist sie ausgeblendet. Die alten Messdaten der strengen Regel („Streng“, Zehntausende Meldungen) werden nicht mehr angezeigt und beim Start verworfen.
 

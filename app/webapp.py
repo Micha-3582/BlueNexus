@@ -1600,7 +1600,7 @@ class Controller:
         except Exception as e:                           # noqa: BLE001
             log.warning("Alarme nicht lesbar: %s", e)
         state = store.load_state()
-        self._apply_periodic_full_charge(state, params, soc, now)
+        night_full = self._apply_periodic_full_charge(state, params, soc, now)
         d = decide(soc=soc, price_entries=prices, solar_today_raw=solar_today_for_control,
                    solar_tom_raw=solar_tom_ctl, state=state, now=now,
                    manual_override=forced, force_reason=reason,
@@ -1620,6 +1620,11 @@ class Controller:
                     d.plan, d.plan_windows = plan_slots, (merge_into_windows(plan_slots) if plan_slots else "")
             except Exception as e:                           # noqa: BLE001
                 log.warning("Intelligente Planung fehlgeschlagen, Rückfall auf Standard-Logik: %s", e)
+        if night_full and not forced and d.ess_mode != ESS_CHARGE:        # Vollladung: im Niedrigtarif-Fenster am Stueck netzladen (siehe _apply_periodic_full_charge)
+            d.allow_now, d.ess_mode = True, ESS_CHARGE
+            d.strategy = f"🔋 Vollladung (Nacht {self.FULL_CHARGE_FROM_H:02d}–{self.FULL_CHARGE_TO_H:02d} Uhr) – lädt am Stück bis {float(params.periodic_full_charge_target_soc or 100.0) - 1:.0f} %"
+        elif night_full and not forced:
+            d.strategy = f"🔋 Vollladung (Nacht {self.FULL_CHARGE_FROM_H:02d}–{self.FULL_CHARGE_TO_H:02d} Uhr) – " + d.strategy
         # Erst JETZT speichern (state.smart_commit_slot wird ggf. erst in _smart_decision() oben gesetzt -
         # vorher zu speichern wuerde das Commitment beim naechsten Tick wieder verlieren).
         store.save_state(state)
@@ -1728,21 +1733,19 @@ class Controller:
             })
         return out
 
+    FULL_CHARGE_FROM_H, FULL_CHARGE_TO_H = 0, 7          # Niedrigtarif: 0 bis 7 Uhr - nur dann wird fuer die Vollladung Netzstrom gekauft
+
     @staticmethod
-    def _apply_periodic_full_charge(state, params, soc, now):
-        """Periodische Vollladung fuer Batteriegesundheit/BMS-Balancing (angeregt durch Victrons 'GX Opportunity
-        Loads'-Folien, Venus OS v3.80, 29.09.2026 - siehe Params.periodic_full_charge_days). Hebt NUR die
-        Ladeobergrenze (params.max_charge_soc) an, wenn eine Vollladung faellig ist - WANN tatsaechlich geladen
-        wird, entscheidet weiterhin die ganz normale preis-/sonnenbewusste Logik danach (Intelligente Planung
-        bzw. Standard-Strategien). Es wird nie blind/sofort geladen (Nutzerwunsch, 30.09.: "niemals blind laden und
-        die preise ausser acht lassen") - ist gerade kein guenstiger Moment oder scheint keine Sonne, wartet die
-        angehobene Grenze einfach weiter, auch ueber mehrere Tage hinweg. pv_reserve_kwh bleibt dabei unangetastet,
-        d.h. per Netz wird trotzdem nur bis zur gewohnten Reserve-Grenze zugekauft - die letzten Prozent bis zum
-        Ziel soll nach Moeglichkeit die Sonne selbst beisteuern, nicht erzwungener Netzbezug."""
+    def _apply_periodic_full_charge(state, params, soc, now) -> bool:
+        """Periodische Vollladung fuer Batteriegesundheit/BMS-Balancing (Params.periodic_full_charge_days). Seit 1.71.0:
+        Ist sie faellig, wird sie als eigene Sitzung im Niedrigtarif-Fenster (0-7 Uhr) AM STUECK geladen (Rueckgabe True = jetzt
+        in dieser Sitzung). Tagsueber gilt die normale Ladegrenze und die normale Planung: kein Halten bei 99 % mit Netzstrom,
+        kein Warten auf Sonne (im Winter kommt keine). Erreicht ist die Vollladung ab Ziel minus 1 Prozentpunkt (der Akku meldet
+        ganze Prozent, die letzten Zehntel erreicht er kaum)."""
         interval = float(params.periodic_full_charge_days or 0)
         if interval <= 0:
             state.full_charge_pending = False
-            return
+            return False
         target = float(params.periodic_full_charge_target_soc or 100.0)
         due = True
         if state.last_full_charge_date:
@@ -1751,18 +1754,22 @@ class Controller:
                 due = (now.date() - last).days >= interval
             except ValueError:
                 due = True
-        if due and params.max_charge_soc < target:
-            if not state.full_charge_pending:
-                opslog.log("battery", f"Periodische Vollladung fällig (alle {interval:.0f} Tage) – "
-                           f"Ladeobergrenze bis {target:.0f} % angehoben, sobald Preis/Sonne es hergeben.")
+        if due and not state.full_charge_pending:
+            opslog.log("battery", f"Periodische Vollladung fällig (alle {interval:.0f} Tage) – "
+                       f"wird nachts ({Controller.FULL_CHARGE_FROM_H:02d}–{Controller.FULL_CHARGE_TO_H:02d} Uhr) am Stück geladen.")
+        if due:
             state.full_charge_pending = True
-            params.max_charge_soc = target
-        if soc >= target - 0.5 and (state.full_charge_pending or not state.last_full_charge_date):
+        if soc >= target - 1.0 and (state.full_charge_pending or not state.last_full_charge_date):
             if state.full_charge_pending:
                 opslog.log("battery", f"Vollladung erreicht ({soc:.0f} %) – nächste periodische Vollladung "
                            f"in {interval:.0f} Tagen fällig.")
             state.last_full_charge_date = now.date().isoformat()
             state.full_charge_pending = False
+            return False
+        if state.full_charge_pending and Controller.FULL_CHARGE_FROM_H <= now.hour < Controller.FULL_CHARGE_TO_H:
+            params.max_charge_soc = max(params.max_charge_soc, target)
+            return True
+        return False
 
     @staticmethod
     def _full_charge_status(cfg, state, now):

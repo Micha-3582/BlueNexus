@@ -296,7 +296,7 @@ Die Einstellungen sind in Reiter gegliedert (Anlage, Tarif & Laden, VRM, Wetter,
 
 > **„Netzladen bis“ und die Preisschwelle** stehen im Reiter **Tarif & Laden** in der Karte **„Laden aus dem Netz“** (siehe 4.4).
 
-**Periodische Vollladung:** Alle X Tage wird das Ladelimit auf ein Ziel (meist 100 %) angehoben, damit das BMS die Zellen balancieren kann. *Wann* geladen wird, entscheidet weiterhin die Planung – nur bei günstigem Preis bzw. genug Sonne. 0 = aus.
+**Periodische Vollladung:** Alle X Tage lädt BlueNexus die Batterie auf ein Ziel (meist 100 %), damit das BMS die Zellen balancieren kann. Das geschieht **nachts im Niedrigtarif (0–7 Uhr) am Stück**; tagsüber wird dafür kein Netzstrom gekauft und nicht auf Sonne gewartet. Als erreicht gilt das Ziel minus 1 Prozentpunkt (die Anzeige zeigt selten 100 %). Schafft es der Akku in einer Nacht nicht, wird es in der nächsten fortgesetzt. 0 = aus.
 
 ### 4.4 Stromtarif und Ladestrategie
 
