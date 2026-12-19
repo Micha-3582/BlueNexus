@@ -37,6 +37,8 @@ EVENTS = {
     "watchdog": ("Batterie-Watchdog schlägt an (Batterie reagiert nicht)", True),
     "alarms": ("Multiplus/Batterie meldet einen Alarm (Übertemperatur, Überlast, Zellen-Ungleichgewicht, ...)", True),
     "low_soc": ("Akkustand niedrig", True),
+    "full_charge": ("Periodische Vollladung: Nachtsitzung gestartet / beendet / erreicht", True),
+    "charge_hold": ("Auffällig: Netzladen bei (fast) vollem Akku seit 45 Minuten", True),
     "surplus": ("Überschuss-Automatik schaltet ein Gerät (auch im Trockenlauf)", False),
     "rules": ("Regeln schalten ein Gerät (auch im Trockenlauf)", False),
     "summary": ("Tages-Zusammenfassung am Abend", False),

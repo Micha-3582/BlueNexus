@@ -1600,6 +1600,7 @@ class Controller:
         except Exception as e:                           # noqa: BLE001
             log.warning("Alarme nicht lesbar: %s", e)
         state = store.load_state()
+        was_pending = bool(state.full_charge_pending)
         night_full = self._apply_periodic_full_charge(state, params, soc, now)
         self._full_active = bool(night_full and not forced)                 # fuer die Anzeige: laeuft gerade die Vollladungs-Nachtsitzung?
         d = decide(soc=soc, price_entries=prices, solar_today_raw=solar_today_for_control,
@@ -1626,6 +1627,17 @@ class Controller:
             d.strategy = f"🔋 Vollladung (Nacht {self.FULL_CHARGE_FROM_H:02d}–{self.FULL_CHARGE_TO_H:02d} Uhr) – lädt am Stück bis {float(params.periodic_full_charge_target_soc or 100.0) - 1:.0f} %"
         elif night_full and not forced:
             d.strategy = f"🔋 Vollladung (Nacht {self.FULL_CHARGE_FROM_H:02d}–{self.FULL_CHARGE_TO_H:02d} Uhr) – " + d.strategy
+        try:                                                       # Meldungen (Telegram/Pushover): Vollladung und auffaelliges Netzladen bei vollem Akku
+            notify.event("full_charge", self._full_active, "🔋 Vollladung gestartet: BlueNexus lädt den Akku jetzt am Stück voll (Zellausgleich, alle "
+                         f"{float(params.periodic_full_charge_days or 0):.0f} Tage, nachts im Niedrigtarif). Das ist so gewollt.",
+                         f"🔋 Vollladung: die Nachtsitzung ist beendet (Akku {soc:.0f} %).", cfg=cfg)
+            notify.event("full_charge_done", was_pending and not state.full_charge_pending and state.last_full_charge_date == now.date().isoformat(),
+                         f"✅ Vollladung erreicht ({soc:.0f} %). Die nächste ist in {float(params.periodic_full_charge_days or 0):.0f} Tagen fällig.", flag="full_charge", cfg=cfg)
+            notify.event("charge_hold", d.ess_mode == ESS_CHARGE and soc >= 97 and not night_full and not forced,
+                         f"⚠️ Auffällig: Der Akku steht bei {soc:.0f} %, es wird aber seit 45 Minuten Netzstrom geladen bzw. gehalten ({d.strategy}). Bitte in BlueNexus prüfen.",
+                         "✅ Das Netzladen bei vollem Akku hat aufgehört.", after_min=45, cfg=cfg)
+        except Exception as e:                                     # noqa: BLE001
+            log.warning("Meldung (Vollladung/Netzladen) fehlgeschlagen: %s", e)
         # Erst JETZT speichern (state.smart_commit_slot wird ggf. erst in _smart_decision() oben gesetzt -
         # vorher zu speichern wuerde das Commitment beim naechsten Tick wieder verlieren).
         store.save_state(state)
