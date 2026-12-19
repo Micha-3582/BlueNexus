@@ -1601,6 +1601,7 @@ class Controller:
             log.warning("Alarme nicht lesbar: %s", e)
         state = store.load_state()
         night_full = self._apply_periodic_full_charge(state, params, soc, now)
+        self._full_active = bool(night_full and not forced)                 # fuer die Anzeige: laeuft gerade die Vollladungs-Nachtsitzung?
         d = decide(soc=soc, price_entries=prices, solar_today_raw=solar_today_for_control,
                    solar_tom_raw=solar_tom_ctl, state=state, now=now,
                    manual_override=forced, force_reason=reason,
@@ -1691,7 +1692,7 @@ class Controller:
                 "system": system,
                 "override": bool(cfg.get("manual_override")),
                 "tariff_mode": cfg.get("tariff_mode", "tibber"),
-                "full_charge": self._full_charge_status(cfg, state, now),
+                "full_charge": {**self._full_charge_status(cfg, state, now), "active": bool(getattr(self, "_full_active", False))},
             }
         # Hinweis: Das Energie-Logging läuft in einem eigenen, feineren Takt
         # (run_energy / energy_sample_seconds), NICHT hier - sonst würde die

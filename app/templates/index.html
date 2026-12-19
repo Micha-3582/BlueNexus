@@ -940,7 +940,14 @@ async function load() {
     const tip = 'Vorschau bis zum nächsten Mittag (wenn die Sonne wieder trägt): aktueller Akku-Inhalt + erwartete Sonne − geschätzter Verbrauch. '
       + 'Positiv = Überschuss, es muss nichts extra aus dem Netz geladen werden. '
       + 'Negativ = so viel fehlt und wird in den günstigsten Viertelstunden nachgeladen.';
+    const fc = s.full_charge || {};
+    let fcTxt = '';
+    const fcTarget = Math.round((fc.target_soc || 100) - 1);
+    if (fc.enabled && fc.active) fcTxt = `🔋 <b>Vollladung läuft</b> – alle ${Math.round(fc.interval_days)} Tage lädt BlueNexus nachts (0–7 Uhr) den Akku am Stück auf ${fcTarget} %, damit das BMS die Zellen ausgleichen kann. Das ist so gewollt.`;
+    else if (fc.enabled && fc.pending) fcTxt = `🔋 <b>Vollladung fällig</b> – wird in der nächsten Nacht (0–7 Uhr) am Stück auf ${fcTarget} % geladen (alle ${Math.round(fc.interval_days)} Tage, Zellausgleich).`;
+    else if (fc.enabled && fc.last_date && fc.last_date === (nowIso || '').slice(0, 10)) fcTxt = `✅ <b>Vollladung heute erreicht</b> – die nächste ist in ${Math.round(fc.interval_days)} Tagen fällig.`;
     $('meta').innerHTML =
+      (fcTxt ? `<div style="margin-bottom:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px">${fcTxt}</div>` : '') +
       (showBalance
         ? `<div style="font-size:15px;font-weight:600;color:${ok ? 'var(--cheap)' : 'var(--exp)'}" title="${tip}">`
           + `${ok ? '✓' : '⚠'} ${balTxt} <span style="opacity:.55;font-weight:400;cursor:help">ⓘ</span></div>`

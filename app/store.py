@@ -367,6 +367,8 @@ def log_charge_state(is_charging, strategy, now=None):
     if data.get("stamp") != today:
         data = {"stamp": today, "sessions": [], "open": None}
     open_s = data.get("open")
+    if is_charging and open_s and str(strategy).startswith("🔋 Vollladung") and not str(open_s.get("strategy", "")).startswith("🔋 Vollladung"):
+        open_s["strategy"] = strategy                                  # die Sitzung wurde zur Vollladung (Ursache in der Ladeliste sichtbar)
     if is_charging and not open_s:
         data["open"] = {"start": ts, "strategy": strategy}
     elif not is_charging and open_s:
