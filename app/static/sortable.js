@@ -9,6 +9,7 @@
  *     canStart    optional: () => false sperrt das Sortieren zeitweise
  *     setActive   optional: setActive(true/false), z. B. um das automatische Neuzeichnen waehrend des Ziehens anzuhalten
  *     skip        optional: weitere Selektoren, auf denen nicht gegriffen wird
+ *     gapClass    optional: el -> zusaetzliche Klassen fuer den gestrichelten Platz (z. B. damit er im Raster so breit ist wie die Karte)
  *
  * Lang druecken (~0,35 s), mit der Maus genuegt auch gleich ziehen. Ein kurzer Klick bedient weiter den Knopf.
  * Die Karte schwebt mit (in Listen nur senkrecht, in Kachelfeldern frei), ein gestrichelter Platz zeigt das Ziel,
@@ -106,7 +107,7 @@
         var r = o.getBoundingClientRect();
         return o !== el && Math.abs(r.top - rect.top) < 4 && Math.abs(r.left - rect.left) > 4;
       });
-      gap.className = 'sort-gap';
+      gap.className = 'sort-gap' + (opts.gapClass ? ' ' + (opts.gapClass(el) || '') : '');
       gap.style.height = rect.height + 'px';
       drag = { el: el, gap: gap, css: el.getAttribute('style'), before: order().join(), grid: grid, left: rect.left,
                dx: x - rect.left, dy: y - rect.top, x: x, y: y };

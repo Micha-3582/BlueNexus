@@ -332,9 +332,19 @@ const TILE_IDS = {
 };
 // Reihenfolge der Kacheln (Einstellungen -> Kacheln); Standard = Reihenfolge dieser Liste.
 const ORDER_IDS = { ...TILE_IDS, show_favorites_card: 'favorites-card', show_shelly_card: 'shelly-card', show_sensors_card: 'sensors-card', show_virtual_card: 'virtual-card', show_weather_card: 'weather-card', show_plansim_card: 'plansim-card', show_savings_card: 'savings-card', show_verlauf_card: 'verlauf-card' };
+let dashDragActive = false, dashOrderLocalUntil = 0;
 function applyTileOrder(order) {
+  if (dashDragActive || Date.now() < dashOrderLocalUntil) return;   // gerade verschoben / eben gespeichert: nicht zurueckspringen
   const keys = Object.keys(ORDER_IDS), given = (order || []).filter(k => keys.includes(k));
-  [...given, ...keys.filter(k => !given.includes(k))].forEach((k, i) => { const el = $(ORDER_IDS[k]); if (el) el.style.order = i; });
+  const dash = $('dashboard'), seq = [...given, ...keys.filter(k => !given.includes(k))], els = [];
+  seq.forEach((k, i) => {
+    const el = $(ORDER_IDS[k]); if (!el) return;
+    el.dataset.tileKey = k;
+    if (el.parentElement === dash) { el.style.order = ''; els.push(el); } else el.style.order = i;
+  });
+  /* Die Reihenfolge steht direkt im DOM (nicht per CSS-Order), damit das Verschieben auf dem Dashboard (initDashSort) sie 1:1 sieht. */
+  const cur = [...dash.children].filter(c => els.includes(c));
+  if (cur.some((c, i) => c !== els[i])) els.forEach(e => dash.appendChild(e));
 }
 // Eingeschraenkte Konten (siehe Einstellungen -> System -> Weitere Benutzer): "Schreiben" auf
 // Dashboard darf Geraete schalten, Override setzen und Ladetermine anlegen, "Lesen" nur ansehen.
@@ -358,7 +368,7 @@ window.HIDDEN = new Set({{ (hidden_items or []) | tojson }});      // vom Konto 
 let favoritesEnabled = true, virtualEnabled = true, sensorsEnabled = true, shellyEnabled = true, weatherEnabled = true, plansimEnabled = true, savingsEnabled = true, verlaufEnabled = true;
 /* Eine halbe Kachel, die allein in ihrer Reihe steht (Nachbar ausgeblendet), wird so breit wie die Reihe. */
 function fillRows() {
-  const dash = document.querySelector('.dash'); if (!dash) return;
+  const dash = document.querySelector('.dash'); if (!dash || dashDragActive) return;
   const kids = [...dash.children].filter(e => !e.hidden && getComputedStyle(e).display !== 'none');
   kids.forEach(e => e.classList.remove('solo'));
   let col = 0;
@@ -373,8 +383,44 @@ function fillRows() {
 (function () {
   const dash = document.querySelector('.dash'); if (!dash || !window.MutationObserver) return;
   let t = null; new MutationObserver(() => { clearTimeout(t); t = setTimeout(fillRows, 30); }).observe(dash, { attributes: true, attributeFilter: ['hidden'], subtree: true, childList: true });
-  window.addEventListener('load', fillRows);
+  window.addEventListener('load', () => { fillRows(); initDashSort(); });
 })();
+
+/* Dashboard-Kacheln direkt auf dem Dashboard verschieben (lang druecken, ziehen, loslassen). Die Reihenfolge wird wie unter
+   Einstellungen -> Dashboard ("Meine Ansicht") gespeichert und gilt dort ebenso. Innere Listen (Live-Werte, Geraete ...) sortieren
+   sich weiter selbst; gegriffen wird die Kachel an einer freien Stelle. */
+function initDashSort() {
+  const dash = $('dashboard'); if (!dash || !window.sortableList) return;
+  const keyOf = el => el.dataset.tileKey;
+  const refresh = () => [...dash.children].forEach(c => {
+    const vis = c.dataset.tileKey && !c.hidden && getComputedStyle(c).display !== 'none';
+    if (vis) c.setAttribute('data-dash-tile', ''); else c.removeAttribute('data-dash-tile');
+  });
+  dash.addEventListener('pointerdown', refresh, true);
+  sortableList(dash, {
+    item: '[data-dash-tile]', idOf: keyOf,
+    skip: 'button,a,canvas,svg,label,.switch,.slider,.daytab,.table-scroll,table,[role=button],.chip',
+    gapClass: el => (el.classList.contains('full') || el.classList.contains('solo')) ? 'full' : '',
+    setActive: v => { dashDragActive = v; },
+    onDone: async ids => {
+      dashOrderLocalUntil = Date.now() + 6000;
+      try {
+        const d = await (await fetch('/api/my-tiles')).json();
+        const cur = (d.my_order || d.base_order || []).slice();
+        const slots = []; cur.forEach((k, i) => { if (ids.includes(k)) slots.push(i); });
+        ids.forEach((k, j) => { if (j < slots.length) cur[slots[j]] = k; });
+        const mine = cur.join() === (d.base_order || []).join() ? null : cur;
+        const r = await fetch('/api/my-tiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ my_order: mine }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('Fehler ' + r.status));
+        if (window.savedToast) window.savedToast('Reihenfolge gespeichert ✓');
+      } catch (e) {
+        dashOrderLocalUntil = 0;
+        if (window.shellyMsg) window.shellyMsg('Reihenfolge nicht gespeichert: ' + e.message, true);
+      }
+      fillRows();
+    }
+  });
+}
 function applyTileVisibility(ui) {
   applyTileOrder(ui.tile_order);
   { const was = favCan; favCan = !!ui.can_favorite; if (was !== favCan && typeof loadFavorites === 'function') setTimeout(loadFavorites, 0); }

@@ -332,7 +332,7 @@ Standort per Suche, GPS oder Google-Maps-Koordinaten einstellen. Das Wetter ist 
 
 ### 4.7 Dashboard-Kacheln
 
-Admin legt fest, welche Kacheln global sichtbar sind und in welcher Reihenfolge. Jeder Benutzer kann es unter **Meine Ansicht** weiter einschränken.
+Admin legt fest, welche Kacheln global sichtbar sind und in welcher Reihenfolge. Jeder Benutzer kann es unter **Meine Ansicht** weiter einschränken. **Direkt auf dem Dashboard verschieben:** Eine Kachel an einer freien Stelle (nicht auf Knöpfen, Diagrammen oder Tabellen) lang drücken, ziehen und loslassen. Die neue Reihenfolge wird sofort unter „Meine Ansicht“ gespeichert. Innerhalb der Live-Werte und der Geräte-Listen verschiebt man weiter die einzelnen Einträge; die ganze Karte greift man an einer freien Stelle daneben.
 
 ---
 
