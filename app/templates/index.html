@@ -356,6 +356,25 @@ let sensorsDragActive = false, virtualDragActive = false, virtualCache = [], wol
 let favCan = false, favRefs = new Set(), favCache = {}, favDragActive = false;
 window.HIDDEN = new Set({{ (hidden_items or []) | tojson }});      // vom Konto selbst ausgeblendet (Auge in der Geraeteliste)
 let favoritesEnabled = true, virtualEnabled = true, sensorsEnabled = true, shellyEnabled = true, weatherEnabled = true, plansimEnabled = true, savingsEnabled = true, verlaufEnabled = true;
+/* Eine halbe Kachel, die allein in ihrer Reihe steht (Nachbar ausgeblendet), wird so breit wie die Reihe. */
+function fillRows() {
+  const dash = document.querySelector('.dash'); if (!dash) return;
+  const kids = [...dash.children].filter(e => !e.hidden && getComputedStyle(e).display !== 'none');
+  kids.forEach(e => e.classList.remove('solo'));
+  let col = 0;
+  kids.forEach((e, i) => {
+    if (e.classList.contains('full')) { col = 0; return; }
+    if (col === 0) {
+      const nx = kids[i + 1];
+      if (!nx || nx.classList.contains('full')) e.classList.add('solo'); else col = 1;
+    } else col = 0;
+  });
+}
+(function () {
+  const dash = document.querySelector('.dash'); if (!dash || !window.MutationObserver) return;
+  let t = null; new MutationObserver(() => { clearTimeout(t); t = setTimeout(fillRows, 30); }).observe(dash, { attributes: true, attributeFilter: ['hidden'], subtree: true, childList: true });
+  window.addEventListener('load', fillRows);
+})();
 function applyTileVisibility(ui) {
   applyTileOrder(ui.tile_order);
   { const was = favCan; favCan = !!ui.can_favorite; if (was !== favCan && typeof loadFavorites === 'function') setTimeout(loadFavorites, 0); }
@@ -373,6 +392,7 @@ function applyTileVisibility(ui) {
     const el = $(id);
     if (el) el.hidden = ui[key] === false;
   }
+  fillRows();
 }
 let chart, energyChart, flowChart, prices = [], allPrices = [], schedules = [], nowSlot = '', nowIso = '';
 let energyDay = '', energyMinDay = '';

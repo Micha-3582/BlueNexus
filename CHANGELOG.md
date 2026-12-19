@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.72.1 – 19.12.2026
+- Geändert: **Eine halbe Dashboard-Kachel füllt die Reihe, wenn ihr Nachbar ausgeblendet ist.** Ist z. B. „Sofort laden (Override)“ aus, ist die Karte „Strompreis“ jetzt so breit wie die ganze Reihe statt nur halb.
+
 ## 1.72.0 – 19.12.2026
 - Neu: **Meldungen per Telegram und Pushover bei Vollladung und auffälligem Laden.** Die periodische Vollladung meldet Start der Nachtsitzung, Ende und „erreicht“. Dazu eine Warnung, wenn bei (fast) vollem Akku seit 45 Minuten Netzstrom geladen oder gehalten wird, mit der Strategie als Ursache. Beide lassen sich unter Einstellungen → Meldungen einzeln ein-/ausschalten (Standard: an).
 
