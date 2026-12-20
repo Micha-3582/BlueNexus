@@ -933,7 +933,7 @@ def status(d: dict) -> dict:
     if key is not None:
         if st.get("online") is False:
             fails = (hit[2] if hit else 0) + 1
-            _down[key] = (time.time() + min(DOWN_BACKOFF_MAX_S, DOWN_BACKOFF_S * 2 ** (fails - 1)), dict(st), fails)
+            _down[key] = (time.time() + min(DOWN_BACKOFF_MAX_S, DOWN_BACKOFF_S * 2 ** min(fails - 1, 10)), dict(st), fails)
         else:
             _down.pop(key, None)
         _st_cache[key] = (time.time(), dict(st))

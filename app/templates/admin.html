@@ -3750,7 +3750,7 @@ function renderFullChargeStatus(fc) {
     el.textContent = `Nächste Vollladung: in ${fc.days_left} Tag${fc.days_left === 1 ? '' : 'en'}`
       + (fc.next_date ? ` (ca. ${fmtDateDE(fc.next_date)})` : '') + `. ${zuletzt}`;
   } else {
-    el.textContent = `Noch nie erreicht – wird beim nächsten Durchlauf fällig (wartet dann auf einen günstigen Moment).`;
+    el.textContent = `Noch nie erreicht – ist sofort fällig und wird in der nächsten Nacht (0–7 Uhr) geladen.`;
   }
 }
 /* --- Wetter: Standort --- */

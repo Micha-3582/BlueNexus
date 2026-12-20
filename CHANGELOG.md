@@ -4,6 +4,10 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.73.1 – 20.12.2026
+- Behoben: **Ein lange nicht erreichbares Gerät (z. B. ausgesteckte Steckdose) legte nach einiger Zeit die Geräteliste und die Überschuss-Automatik lahm** („int too large to convert to float“). Die Wartezeit zwischen den Versuchen bleibt jetzt bei höchstens 60 Sekunden, egal wie lange das Gerät fehlt.
+- Geändert: Der Hinweis zur noch nie erreichten Vollladung nennt jetzt das Nachtfenster.
+
 ## 1.73.0 – 19.12.2026
 - Neu: **Dashboard-Kacheln direkt auf dem Dashboard verschieben.** Kachel an einer freien Stelle lang drücken, ziehen, loslassen (Swap-Effekt wie überall). Die Reihenfolge wird als „Meine Ansicht“ gespeichert und steht so auch unter Einstellungen → Dashboard. Karten mit eigenen Listen (Live-Werte, Geräte, Sensoren …) greift man an einer freien Stelle; die Einträge darin lassen sich weiter einzeln sortieren.
 
