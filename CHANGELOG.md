@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.73.3 – 21.12.2026
+- Behoben: **Ein Rollbalken auf dem Dashboard löst nicht mehr das Verschieben der Kachel aus.** Wer bei einem schmalen Fenster den waagerechten Rollbalken anfasste, schob versehentlich die ganze Kachel, und der Balken sprang beim Loslassen zurück. Rollbalken (waagerecht wie senkrecht) werden jetzt nur noch zum Scrollen benutzt.
+
 ## 1.73.2 – 20.12.2026
 - Behoben: **„Netzladen bis“ ist auch bei festem Strompreis einstellbar.** Der Wert galt schon immer auch für „Sofort laden“, Ladetermine und die Vollladung, das Feld war aber nur mit dynamischem Tarif sichtbar.
 

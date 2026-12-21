@@ -206,8 +206,25 @@
       }, 150);
     }
 
+    // Zeigt der Klick auf den Rollbalken eines Elements (waagerecht oder senkrecht)? Dann soll nur gescrollt, nie verschoben werden.
+    function onScrollbar(e) {
+      for (var n = e.target; n && n.nodeType === 1; n = n.parentNode) {
+        var cs = getComputedStyle(n), r = n.getBoundingClientRect();
+        var bx = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), by = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+        var barH = n.offsetHeight - n.clientHeight - by, barW = n.offsetWidth - n.clientWidth - bx;
+        if (barH > 0 && /auto|scroll|overlay/.test(cs.overflowX) && e.clientY >= r.bottom - parseFloat(cs.borderBottomWidth) - barH) return true;
+        if (barW > 0 && /auto|scroll|overlay/.test(cs.overflowY)) {
+          var rtl = cs.direction === 'rtl';
+          if (rtl ? e.clientX <= r.left + parseFloat(cs.borderLeftWidth) + barW : e.clientX >= r.right - parseFloat(cs.borderRightWidth) - barW) return true;
+        }
+        if (n === box) break;
+      }
+      return false;
+    }
+
     box.addEventListener('pointerdown', function (e) {
-      if (drag || e.button > 0 || e._sortTaken) return;       // verschachtelte Listen: die innere gewinnt
+      if (drag || e.button > 0 || e._sortTaken) return;
+      if (e.pointerType === 'mouse' && onScrollbar(e)) return;       // verschachtelte Listen: die innere gewinnt
       var el = all().find(function (it) { return it.contains(e.target); });
       if (!el || e.target.closest(NOGRAB) || (opts.skip && e.target.closest(opts.skip))) return;
       if (opts.canStart && !opts.canStart(el)) return;
