@@ -200,6 +200,27 @@ class Cerbo:
         finally:
             c.close()
 
+    def read_battery_detail(self):
+        """Zusatzwerte vom BMS der Batterie (Unit wie SOC_BMS_UNIT) fuer die Verlaeufe: Temperatur (C), Ladespannungsgrenze CVL (V),
+        Ladestromgrenze CCL (A), niedrigste/hoechste Zellspannung (V). Nicht jedes BMS liefert alles: ein nicht lesbarer oder
+        unplausibler Wert ist None (kein Fehler). Jedes Register wird einzeln gelesen, damit ein fehlendes die uebrigen nicht mitreisst."""
+        regs = {"temp": (262, 10.0, -40.0, 100.0), "cvl": (305, 10.0, 10.0, 100.0), "ccl": (307, 10.0, 0.0, 2000.0),
+                "cell_min": (1290, 100.0, 1.5, 5.0), "cell_max": (1291, 100.0, 1.5, 5.0)}
+        out = {k: None for k in regs}
+        c = self._client()
+        try:
+            for k, (reg, div, lo, hi) in regs.items():
+                try:
+                    raw = _read_block(c, reg, 1, SOC_BMS_UNIT)[0]
+                except Exception:                        # noqa: BLE001
+                    continue
+                val = (raw - 65536 if raw >= 32768 else raw) / div
+                if lo <= val <= hi:
+                    out[k] = round(val, 3)
+        finally:
+            c.close()
+        return out
+
     def read_alarms(self):
         """Alarmregister von Multiplus/Quattro (VE.Bus) und Batterie (BMS), siehe ALARM_REGS.
         Liest jedes einzeln und gibt trotzdem alle uebrigen zurueck, wenn eins fehlschlaegt (z.B. falsche

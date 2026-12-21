@@ -2087,6 +2087,19 @@ class Controller:
                 iv = 10
             self._stop.wait(iv)
 
+    def _verlauf_battery(self):
+        """BMS-Zusatzwerte (Zellen, Temperatur, CCL) fuer die Verlaufs-Reihen; kurz zwischengespeichert, damit mehrere Reihen nur einmal lesen."""
+        now = time.time()
+        c = getattr(self, "_vb_cache", None)
+        if c and now - c[0] < 20:
+            return c[1]
+        cfg = store.load_config()
+        if not store.is_configured(cfg):
+            return None
+        det = Cerbo(cfg["cerbo_host"], cfg.get("cerbo_port", 502)).read_battery_detail()
+        self._vb_cache = (now, det)
+        return det
+
     def _verlauf_extra(self) -> dict:
         """Strompreis jetzt (ct/kWh) fuer die Verlaufs-Reihe: Festpreis bzw. aktueller Tibber-Viertelstundenpreis (wie in den Regeln)."""
         cfg, now, price = store.load_config(), datetime.now(), None
@@ -2579,7 +2592,7 @@ class Controller:
         threading.Thread(target=self.run_energy, daemon=True).start()
         threading.Thread(target=self.run_surplus, daemon=True).start()
         threading.Thread(target=self.run_rules, daemon=True).start()
-        self.verlauf = verlauf.Sampler(lambda: self.last_system if time.time() - self.last_system_ts < 45 else None, self._verlauf_extra)
+        self.verlauf = verlauf.Sampler(lambda: self.last_system if time.time() - self.last_system_ts < 45 else None, self._verlauf_extra, self._verlauf_battery)
         try:
             verlauf.migrate_event_series()                      # Thermometer-Reihen: bei jeder Meldung statt Abfragen
         except Exception as e:                              # noqa: BLE001

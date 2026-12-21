@@ -316,6 +316,8 @@ def remove_series(sid: str) -> bool:
 
 
 # ---------------------------------------------------------------- Quellen
+BATT_DETAIL_KEYS = {"batt_cell_min": "cell_min", "batt_cell_max": "cell_max", "batt_temp": "temp", "batt_ccl": "ccl"}      # direkt aus dem BMS; "batt_cell_diff" wird daraus gerechnet
+
 ENERGY_KEYS = {
     "grid_w": ("Netz (Bezug +, Einspeisung −)", "W", lambda s: s["grid"]["total"]),
     "load_w": ("Gesamtverbrauch Haus", "W", lambda s: s["loads"]["total"]),
@@ -328,6 +330,12 @@ ENERGY_KEYS = {
     "solar_w": ("Solar gesamt", "W", lambda s: s["solar_total"]),
     "batt_w": ("Batterie (Laden +, Entladen −)", "W", lambda s: s["battery"]["power"]),
     "soc": ("Akkustand", "%", lambda s: s["battery"]["soc"]),
+    # Akku-Zusatzwerte vom BMS (nur wenn die Batterie sie liefert; sonst keine Messpunkte)
+    "batt_cell_min": ("Zellspannung niedrigste", "V", None),
+    "batt_cell_max": ("Zellspannung höchste", "V", None),
+    "batt_cell_diff": ("Zellabstand (höchste − niedrigste)", "mV", None),
+    "batt_temp": ("Akkutemperatur", "°C", None),
+    "batt_ccl": ("Ladestromgrenze (CCL)", "A", None),
     "cost_ct_h": ("Kosten Netzbezug", "ct/h", None),                 # Netzbezug (W) x Strompreis: was der Bezug gerade pro Stunde kostet (Einspeisung zaehlt 0)
     "price_ct": ("Strompreis (Bezug)", "ct/kWh", None),             # kommt nicht vom Cerbo, sondern aus dem Tarif (Tibber-Viertelstundenpreis bzw. Festpreis)
 }
@@ -341,6 +349,8 @@ def catalog() -> list[dict]:
     if st.module_on("energy", cfg):
         for k, (label, unit, _fn) in ENERGY_KEYS.items():
             item = {"id": f"energy:{k}", "type": "energy", "label": label, "unit": unit, "group": "Energie (Cerbo)"}
+            if k in BATT_DETAIL_KEYS or k == "batt_cell_diff":
+                item["group"] = "Akku (BMS)"
             if k in ("price_ct", "cost_ct_h"):
                 item.update(group="Energie (Tarif)", **({"step": True, "interval": 60} if k == "price_ct" else {}))         # Preis: Stufenlinie, 1 Minute reicht (wechselt alle 15 Minuten)
             out.append(item)
@@ -377,6 +387,17 @@ def read_sources(ids: list[str], system: dict | None, extras: dict | None = None
                 price = (extras or {}).get("price_ct")
                 out[sid] = None if price is None or not system else round(max(float(system["grid"]["total"]), 0.0) / 1000.0 * float(price), 3)
             except (KeyError, TypeError, ValueError):
+                out[sid] = None
+        elif kind == "energy" and (ref in BATT_DETAIL_KEYS or ref == "batt_cell_diff"):
+            det = (extras or {}).get("battery_detail") or {}
+            try:
+                if ref == "batt_cell_diff":
+                    lo, hi = det.get("cell_min"), det.get("cell_max")
+                    out[sid] = None if lo is None or hi is None else round((float(hi) - float(lo)) * 1000.0, 1)
+                else:
+                    v = det.get(BATT_DETAIL_KEYS[ref])
+                    out[sid] = None if v is None else float(v)
+            except (TypeError, ValueError):
                 out[sid] = None
         elif kind == "energy":
             try:
@@ -449,8 +470,9 @@ def migrate_event_series() -> int:
 class Sampler:
     """Liest alle faelligen Reihen und schreibt sie in die Datenbank (jede Reihe in ihrer eigenen Abtastzeit)."""
 
-    def __init__(self, get_system=lambda: None, get_extra=lambda: {}):
+    def __init__(self, get_system=lambda: None, get_extra=lambda: {}, get_battery=lambda: None):
         self.get_system = get_system
+        self.get_battery = get_battery              # BMS-Zusatzwerte (Zellen, Temperatur, CCL) - nur gelesen, wenn eine dieser Reihen faellig ist
         self.get_extra = get_extra                  # weitere Messwerte ausserhalb des Cerbo, z. B. {"price_ct": ...}
         self._last: dict[str, float] = {}
         self._lastv: dict[str, tuple] = {}                   # "bei Aenderung": id -> (zuletzt gespeicherter Wert, Zeit)
@@ -485,6 +507,11 @@ class Sampler:
                     extras = self.get_extra() or {}
                 except Exception as e:                   # noqa: BLE001
                     log.warning("Verlauf: Zusatzwerte nicht lesbar: %s", e)
+            if any(i.partition(":")[2] in BATT_DETAIL_KEYS or i == "energy:batt_cell_diff" for i in due):
+                try:
+                    extras = dict(extras, battery_detail=self.get_battery())
+                except Exception as e:                   # noqa: BLE001
+                    log.warning("Verlauf: Akku-Zusatzwerte nicht lesbar: %s", e)
             vals = read_sources(due, self.get_system(), extras)
             for sid in due:
                 self._last[sid] = now

@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.74.0 – 21.12.2026
+- Neu: **Akku-Werte als Messreihen in den Verläufen** (Gruppe „Akku (BMS)“ unter *Messwerte*): niedrigste und höchste Zellspannung, **Zellabstand** (mV), Akkutemperatur und die **Ladestromgrenze (CCL)** des Akkus. Damit lässt sich der Akku über die Zeit überwachen, z. B. ob ein Modul auseinanderläuft oder der Akku das Laden begrenzt. Die Werte kommen direkt vom BMS; liefert der Akku einen Wert nicht, gibt es dafür keine Messpunkte. Gelesen wird nur, wenn eine solche Reihe aufgezeichnet wird.
+
 ## 1.73.3 – 21.12.2026
 - Behoben: **Ein Rollbalken auf dem Dashboard löst nicht mehr das Verschieben der Kachel aus.** Wer bei einem schmalen Fenster den waagerechten Rollbalken anfasste, schob versehentlich die ganze Kachel, und der Balken sprang beim Loslassen zurück. Rollbalken (waagerecht wie senkrecht) werden jetzt nur noch zum Scrollen benutzt.
 
