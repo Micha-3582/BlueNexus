@@ -577,6 +577,34 @@ class UserStore:
             self._write()
             return dict(user)
 
+    LIST_ORDER_KEYS = ("shelly-devs", "ac-devs", "hm-sensors", "hm-setpoints", "hm-locks", "hm-sounds", "hm-blinds", "virtual-list", "wol-list")
+
+    def set_list_order(self, username: str, key: str, ids) -> dict:
+        """Eigene Reihenfolge einer Liste auf der Smart-Home-Seite (Geraete, Sensoren, ...) - rein persoenlich, aendert die Reihenfolge des Administrators nicht."""
+        if key not in self.LIST_ORDER_KEYS:
+            raise UserError("Unbekannte Liste.")
+        clean = []
+        for i in ids if isinstance(ids, list) else []:
+            if isinstance(i, str) and i and i not in clean and len(clean) < 300:
+                clean.append(i[:64])
+        norm = _norm(username)
+        with self._lock:
+            self._sync()
+            user = self._users.get(norm)
+            if not user:
+                raise UserError("Benutzer nicht gefunden.")
+            orders = user.get("list_orders") if isinstance(user.get("list_orders"), dict) else {}
+            if clean:
+                orders[key] = clean
+            else:
+                orders.pop(key, None)
+            if orders:
+                user["list_orders"] = orders
+            else:
+                user.pop("list_orders", None)
+            self._write()
+            return dict(user)
+
     def set_my_tiles(self, username: str, tiles) -> dict:
         """Eigene Wahl des Kontos selbst ("Meine Ansicht") - schraenkt innerhalb der Admin-
         Obergrenze (dashboard_tiles) weiter ein, kann sie aber nie ueberschreiben/erweitern."""

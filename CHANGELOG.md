@@ -4,6 +4,9 @@ Hier steht, was sich in welcher Version geändert hat. Die Versionsnummer steht 
 
 **Zählweise:** `1.x.0` = neue Funktionen, `1.x.y` = Fehlerbehebungen und Kleinigkeiten. Die genauen Einzeländerungen stehen im Verlauf der Commits.
 
+## 1.75.0 – 26.12.2026
+- Neu: **Jedes Konto kann die Listen auf der Smart-Home-Seite für sich selbst umsortieren** (Aktoren, Sensoren, Thermostate, Sicherheit, Wake-on-LAN): Eintrag lang drücken und verschieben. Bisher ging das nur dem Administrator. Die eigene Reihenfolge gilt nur für das eigene Konto, die des Administrators bleibt unverändert; neue Einträge erscheinen am Ende.
+
 ## 1.74.0 – 21.12.2026
 - Neu: **Akku-Werte als Messreihen in den Verläufen** (Gruppe „Akku (BMS)“ unter *Messwerte*): niedrigste und höchste Zellspannung, **Zellabstand** (mV), Akkutemperatur und die **Ladestromgrenze (CCL)** des Akkus. Damit lässt sich der Akku über die Zeit überwachen, z. B. ob ein Modul auseinanderläuft oder der Akku das Laden begrenzt. Die Werte kommen direkt vom BMS; liefert der Akku einen Wert nicht, gibt es dafür keine Messpunkte. Gelesen wird nur, wenn eine solche Reihe aufgezeichnet wird.
 

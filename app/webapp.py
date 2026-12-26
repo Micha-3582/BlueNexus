@@ -548,6 +548,8 @@ def _require_login():
         # Favoriten sind fuer jedes Konto da, das aufs Dashboard darf (auch nur lesend): ansehen, Sterne setzen, sortieren - rein persoenlich,
         # ohne dass ein Administrator etwas freigeben muss. Schalten laeuft weiter ueber die normalen Endpunkte mit ihren Rechten.
         return _check_area("dashboard", "read")
+    if request.endpoint == "api_my_list_order":                    # eigene Reihenfolge der Geraetelisten: jedes Konto mit Zugriff auf die Smart-Home-Listen, rein persoenlich
+        return _check_area("settings_geraete", "read")
     if request.endpoint == "api_cameras_my_order":                 # eigene Kamera-Reihenfolge: jedes Konto mit Recht "Kameras" (auch nur Lesen)
         return _check_area("kameras", "read")
     any_areas = ANY_READ.get(request.endpoint)
@@ -5166,6 +5168,27 @@ def api_cameras_add():
     except camera.CameraError as e:
         return jsonify(error=str(e)), 400
     return jsonify(camera.public(item, True)), 201
+
+
+@app.route("/api/my-list-order", methods=["GET", "POST"])
+def api_my_list_order():
+    """Eigene Reihenfolge der Listen auf der Smart-Home-Seite (Aktoren, Sensoren, Thermostate, Sicherheit, Rechner ...). GET: {orders: {liste: [ids]}}.
+    POST {list, ids}: speichert die Reihenfolge nur fuer dieses Konto. Die Reihenfolge des Administrators (globale Listen) bleibt unberuehrt."""
+    user = users.get(g.user) or {}
+    if request.method == "GET":
+        orders = user.get("list_orders") if isinstance(user.get("list_orders"), dict) else {}
+        return jsonify(orders=orders)
+    if demo.ACTIVE and not auth.is_full_admin(g.perms):
+        return jsonify(error="In der Demo wird nichts gespeichert."), 403
+    body = request.get_json(silent=True) or {}
+    ids = body.get("ids")
+    if not isinstance(ids, list):
+        return jsonify(error="ids fehlt"), 400
+    try:
+        users.set_list_order(g.user, str(body.get("list") or ""), ids)
+    except UserError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True)
 
 
 @app.route("/api/cameras/my-order", methods=["POST"])

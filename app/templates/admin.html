@@ -3491,6 +3491,36 @@ if (window.IS_ADMIN && window.sortableList) {
    ['alexa-devs', '/api/alexa/devices/order'], ['zb-gw-list', '/api/zigbee/gateways/order']]
     .forEach(([id, url]) => sortableList(id, { url, setActive: id === 'alexa-devs' ? (v => { window.ALEXA_SORTING = v; }) : undefined }));
 }
+/* --- Eigene Reihenfolge fuer alle anderen Konten: ordnen sich die Listen selbst, ohne die des Administrators zu veraendern --- */
+if (!window.IS_ADMIN && window.sortableList) {
+  const MY_LISTS = ['shelly-devs', 'ac-devs', 'hm-sensors', 'hm-setpoints', 'hm-locks', 'hm-sounds', 'hm-blinds', 'virtual-list', 'wol-list'];
+  const MY = {};
+  const apply = box => {
+    const ids = MY[box.id]; if (!ids || !ids.length) return;
+    const items = [...box.children].filter(el => el.dataset.sortId !== undefined);
+    if (items.length < 2) return;
+    const pos = id => { const i = ids.indexOf(id); return i < 0 ? ids.length : i; };            // Neues (noch nicht einsortiert) kommt hinten dran
+    const sorted = items.map((el, n) => [el, n]).sort((a, b) => pos(a[0].dataset.sortId) - pos(b[0].dataset.sortId) || a[1] - b[1]).map(x => x[0]);
+    if (sorted.every((el, n) => el === items[n])) return;
+    const after = items[items.length - 1].nextSibling;
+    sorted.forEach(el => box.insertBefore(el, after));
+  };
+  const bind = id => {
+    const box = document.getElementById(id); if (!box) return;
+    let busy = false;
+    const run = () => { if (busy) return; busy = true; try { apply(box); } finally { busy = false; } };
+    new MutationObserver(run).observe(box, { childList: true });
+    run();
+    sortableList(box, { onDone: ids => {
+      MY[id] = ids;
+      fetch('/api/my-list-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ list: id, ids }) })
+        .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j.error || ('Fehler ' + r.status)); }))
+        .then(() => { if (window.savedToast) savedToast('Reihenfolge gespeichert ✓'); })
+        .catch(e => { if (window.shellyMsg) shellyMsg('Reihenfolge nicht gespeichert: ' + e.message, true); });
+    } });
+  };
+  fetch('/api/my-list-order', { cache: 'no-store' }).then(r => r.json()).then(j => { Object.assign(MY, j.orders || {}); }).catch(() => {}).then(() => MY_LISTS.forEach(bind));
+}
 /* --- Module (Einstellungen -> System) --- */
 let modsSaved = {};                                                // zuletzt gespeicherter Stand: gefragt wird nur, wenn ein eingeschaltetes Modul ausgeschaltet wird
 async function loadModules() {
